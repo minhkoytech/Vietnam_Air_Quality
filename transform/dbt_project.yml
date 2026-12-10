@@ -1,0 +1,25 @@
+name: air_quality
+version: "1.0.0"
+profile: air_quality
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+
+vars:
+  max_pm25: 500            # the highest real hour in this data is 468, at the US embassy
+  stuck_hours: 6           # the same value for this many hours in a row means a frozen sensor
+  min_hours_per_day: 18    # 75% of a day, the usual rule for a daily mean
+  min_peer_correlation: 0.3   # below this, a station does not follow its neighbours at all
+  max_peer_ratio: 3           # more than 3 times above or below its neighbours
+
+models:
+  air_quality:
+    +materialized: table
+
+seeds:
+  air_quality:
+    stations:
+      +column_types: {station_id: integer, latitude: double, longitude: double}
+    pm25_limits:
+      +column_types: {valid_from: date, valid_to: date, daily_limit: double}

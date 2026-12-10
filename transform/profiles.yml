@@ -1,0 +1,9 @@
+air_quality:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('AIRQ_WAREHOUSE') }}"
+      threads: 4
+      settings:
+        TimeZone: Asia/Ho_Chi_Minh
