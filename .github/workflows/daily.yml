@@ -1,0 +1,60 @@
+name: daily
+
+on:
+  schedule:
+    # OpenAQ publishes a day at 17:00 UTC, 72 hours after it ends in Vietnam.
+    - cron: "40 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write # saves the loaded data on the `data` branch
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install --editable .
+
+      - name: Restore the data loaded so far
+        run: |
+          if git fetch --depth 1 origin data; then
+            mkdir -p data && git archive FETCH_HEAD | tar -x -C data
+          else
+            echo "No data branch yet: this run loads everything from 2022."
+          fi
+
+      # Stops here if loading fails or a dbt test fails, so yesterday's page stays online.
+      - run: python -m airq
+
+      - name: Save the data as a single commit, so the repository does not grow every day
+        run: |
+          cd data
+          git init --quiet --initial-branch data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add raw state
+          git commit --quiet --message "Data loaded on $(date --utc +%F)"
+          git push --quiet --force \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5
+        id: deploy
