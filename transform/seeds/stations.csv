@@ -1,0 +1,35 @@
+station_id,station_name,city,network,latitude,longitude
+7440,Lãnh sự quán Mỹ,hcmc,us_mission,10.7828,106.7
+7441,Đại sứ quán Mỹ,hanoi,us_mission,21.0219,105.8188
+2161290,An Khánh,hanoi,public,21.0024,105.7181
+2161291,Cầu Diễn,hanoi,public,21.0398,105.7652
+2161292,Chi cục Bảo vệ Môi trường,hanoi,public,21.0152,105.7999
+2161293,Chúc Sơn,hanoi,public,20.92,105.7123
+2161294,Cung thiếu nhi,hanoi,public,21.0284,105.8556
+2161296,Đào Duy Từ,hanoi,public,21.0354,105.8529
+2161297,Đội Bình,hanoi,public,20.6486,105.8204
+2161298,Đông Kinh Nghĩa Thục,hanoi,public,21.032,105.8515
+2161299,Hàng Đậu,hanoi,public,21.0399,105.8473
+2161301,Khương Trung,hanoi,public,20.9949,105.8167
+2161302,Kim Bài,hanoi,public,20.858,105.7656
+2161303,Kim Liên,hanoi,public,21.0074,105.8358
+2161305,Liên Quan,hanoi,public,21.056,105.578
+2161306,Minh Khai - Bắc Từ Liêm,hanoi,public,21.05,105.74
+2161309,Pháp Vân,hanoi,public,20.9481,105.8493
+2161310,Quảng Phú Cầu,hanoi,public,20.7793,105.7851
+2161311,Sài Sơn,hanoi,public,21.0167,105.6478
+2161312,Sóc Sơn,hanoi,public,21.2575,105.8514
+2161313,Tân Mai,hanoi,public,20.9883,105.8549
+2161314,Tây Hồ Tây,hanoi,public,21.0563,105.7974
+2161317,Thanh Xuân - Sóc Sơn,hanoi,public,21.2287,105.7583
+2161318,Tứ Liên,hanoi,public,21.0639,105.8338
+2161319,Vân Đình,hanoi,public,20.7339,105.7703
+2161320,Vân Hà,hanoi,public,21.1476,105.9159
+2161321,Văn Quán,hanoi,public,20.972,105.7856
+2161323,Xuân Mai,hanoi,public,20.8994,105.5773
+3276359,One Verandah,hcmc,private,10.777,106.7516
+4946811,556 Nguyễn Văn Cừ,hanoi,public,21.0491,105.8831
+4946812,Công viên Nhân Chính,hanoi,public,21.0031,105.7947
+4946813,ĐH Bách Khoa,hanoi,public,21.0052,105.8418
+6068138,Care Centre,hcmc,private,10.7745,106.661
+6123215,Ocean Park,hanoi,private,20.9933,105.9441
