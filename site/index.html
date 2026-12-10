@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nên ra ngoài lúc mấy giờ? Bụi mịn ở Hà Nội và TP.HCM</title>
+<meta name="description" content="Bụi mịn PM2.5 đo từ trạm thật ở Hà Nội và TP.HCM: giờ nào sạch nhất, ngày nào vượt chuẩn, và trạm nào đáng tin.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Nên ra ngoài lúc mấy giờ?</h1>
+    <p class="lede">Bụi mịn PM2.5 ở Hà Nội và TP.HCM, tính từ số đo của <span id="station-count">các</span> trạm thật từ tháng 9/2022.</p>
+  </header>
+
+  <section>
+    <h2 id="hour-title">Giờ nào không khí tốt nhất</h2>
+    <p id="hour-text"></p>
+    <figure id="hour-chart"></figure>
+  </section>
+
+  <section>
+    <h2 id="latest-title">Số đo mới nhất</h2>
+    <p id="latest-text"></p>
+    <figure id="latest-chart"></figure>
+  </section>
+
+  <section>
+    <h2 id="wind-title">Gió và bụi mịn</h2>
+    <p id="wind-text"></p>
+    <figure id="wind-chart"></figure>
+  </section>
+
+  <section>
+    <h2>Từng ngày ở từng trạm</h2>
+    <p><label for="station">Trạm</label> <select id="station"></select> <span id="calendar-text"></span></p>
+    <figure id="calendar-chart"></figure>
+  </section>
+
+  <section>
+    <h2 id="model-title">Mô hình miễn phí có thay được trạm đo không?</h2>
+    <p id="model-text"></p>
+    <figure id="model-chart"></figure>
+  </section>
+
+  <section>
+    <h2 id="trust-title">Trạm nào còn chạy, trạm nào đáng tin</h2>
+    <p id="trust-text"></p>
+    <figure id="trust-chart"></figure>
+  </section>
+
+  <footer>
+    <h2>Cách làm</h2>
+    <ul>
+      <li>Số đo lấy từ kho công khai của <a href="https://openaq.org">OpenAQ</a>. Kho này đăng dữ liệu sau khi ngày đó kết thúc 3 ngày, nên trang không có số của hôm nay.</li>
+      <li>Giá trị báo lỗi, số đứng yên từ 6 giờ trở lên và tháng mà trạm lệch hẳn các trạm xung quanh đều bị loại. Trung bình ngày chỉ tính khi có ít nhất 18 giờ tốt.</li>
+      <li>Chuẩn Việt Nam là trung bình ngày theo QCVN 05:2023/BTNMT: 50 µg/m³ đến hết năm 2025, 45 µg/m³ từ năm 2026. Mức khuyến nghị của WHO là 15 µg/m³.</li>
+      <li>Mô hình là CAMS global, thời tiết là ERA5, cả hai lấy qua <a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0).</li>
+      <li id="updated"></li>
+    </ul>
+  </footer>
+</main>
+<div id="tip" role="status" hidden></div>
+<script src="app.js" type="module"></script>
+</body>
+</html>
