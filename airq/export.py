@@ -1,0 +1,69 @@
+"""Write what the web page needs from the warehouse into one JSON file."""
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import duckdb
+
+from airq.config import ROOT, WAREHOUSE
+
+TARGET = ROOT / "site" / "data.json"
+
+QUERIES = {
+    "cities": "select city, city_name from cities order by city",
+    "stations": """
+        select station_id, station_name, city, network, first_month, last_month, used_hours,
+               rejected_months
+        from dim_station order by city, station_name
+    """,
+    # Every station that has a trusted day in the newest week.
+    "latest": """
+        select station_id, day, round(pm25, 1) as pm25, vietnam_limit
+        from fct_air_daily
+        where day > (select max(day) from fct_air_daily) - 7
+        qualify row_number() over (partition by station_id order by day desc) = 1
+        order by city, pm25 desc
+    """,
+    "daily": "select station_id, day, round(pm25, 1) as pm25 from fct_air_daily order by 1, 2",
+    "limits": "select standard, valid_from, valid_to, daily_limit from pm25_limits",
+    "hour_of_day": """
+        select city, hour_of_day, round(100 * vs_day_mean, 1) as percent, stations
+        from mart_hour_of_day order by city, hour_of_day
+    """,
+    "wind": """
+        select wind_group, round(wind_from_ms, 1) as from_ms, round(wind_to_ms, 1) as to_ms,
+               round(100 * vs_month_mean, 1) as percent, calendar_days
+        from mart_wind order by wind_group
+    """,
+    "model": """
+        select city, station_days, both_above, missed, false_alarm, round(correlation, 2) as correlation
+        from mart_model_check order by city
+    """,
+    # Share of all hours in the month that could be used.
+    "coverage": """
+        select station_id, strftime(month, '%Y-%m') as month, peer_check,
+               round(good_hours / (24 * day(last_day(month))), 2) as share
+        from int_station_month order by 1, 2
+    """,
+    "quality": """
+        select quality, count(*) as station_hours from int_station_hourly group by 1 order by 2 desc
+    """,
+}
+
+
+def export(warehouse: Path = WAREHOUSE, target: Path = TARGET) -> dict:
+    with duckdb.connect(str(warehouse), read_only=True) as con:
+        con.execute("set timezone = 'Asia/Ho_Chi_Minh'")
+        data = {"generated_at": datetime.now(UTC).isoformat(timespec="seconds")}
+        for name, sql in QUERIES.items():
+            result = con.execute(sql)
+            columns = [column[0] for column in result.description]
+            # Columns once, then rows: a third of the size of one object per row.
+            data[name] = {"columns": columns, "rows": [list(row) for row in result.fetchall()]}
+    if not data["daily"]["rows"]:
+        raise RuntimeError("the warehouse has no trusted station day, so there is nothing to show")
+    target.write_text(
+        json.dumps(data, default=str, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    return data
