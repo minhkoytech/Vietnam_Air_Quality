@@ -1,0 +1,84 @@
+version: 2
+
+models:
+  - name: stg_station_readings
+    description: Every PM reading as published by OpenAQ, with a label for what is wrong with it.
+    data_tests:
+      - unique_rows: {arguments: {columns: [station_id, parameter, measured_at]}}
+    columns:
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('stations'), field: station_id}}
+      - name: quality
+        data_tests:
+          - accepted_values: {arguments: {values: [ok, error_code, negative, out_of_range]}}
+
+  - name: stg_model_hourly
+    description: PM2.5 from the CAMS global model, one point per city.
+    data_tests:
+      - unique_rows: {arguments: {columns: [city, hour_start]}}
+
+  - name: stg_weather_hourly
+    description: ERA5 weather, one point per city.
+    data_tests:
+      - unique_rows: {arguments: {columns: [city, hour_start]}}
+
+  - name: int_station_hourly
+    description: One row per station and hour. PM2.5 is null unless the hour passed every check.
+    data_tests:
+      - unique_rows: {arguments: {columns: [station_id, hour_start]}}
+    columns:
+      - name: quality
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [ok, error_code, negative, out_of_range, stuck, too_few_readings]
+
+  - name: int_station_month
+    description: Compares each station with its neighbours, to catch sensors that fail quietly.
+    data_tests:
+      - unique_rows: {arguments: {columns: [station_id, month]}}
+    columns:
+      - name: peer_check
+        data_tests:
+          - accepted_values: {arguments: {values: [accepted, rejected, not_compared]}}
+
+  - name: dim_station
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+
+  - name: fct_air_hourly
+    data_tests:
+      - unique_rows: {arguments: {columns: [station_id, hour_start]}}
+    columns:
+      - name: pm25
+        data_tests: [not_null]
+
+  - name: fct_air_daily
+    description: Daily means, only for days with at least 18 good hours.
+    data_tests:
+      - unique_rows: {arguments: {columns: [station_id, day]}}
+    columns:
+      - name: pm25
+        data_tests: [not_null]
+      - name: vietnam_limit
+        description: 50 µg/m³ until the end of 2025 and 45 from 2026 (QCVN 05:2023/BTNMT).
+        data_tests: [not_null]
+
+  - name: mart_hour_of_day
+    data_tests:
+      - unique_rows: {arguments: {columns: [city, hour_of_day]}}
+
+  - name: mart_wind
+    columns:
+      - name: wind_group
+        data_tests:
+          - unique
+          - accepted_values: {arguments: {values: [1, 2, 3, 4], quote: false}}
+
+  - name: mart_model_check
+    columns:
+      - name: city
+        data_tests: [unique, not_null]
