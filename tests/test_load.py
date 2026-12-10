@@ -1,0 +1,81 @@
+"""The loaders, without the network."""
+
+import json
+from datetime import UTC, date, datetime, timedelta
+
+import duckdb
+import pytest
+
+from airq import open_meteo, openaq
+from airq.config import City
+
+PAGE = """<?xml version="1.0"?>
+<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{items}{token}</ListBucketResult>"""
+KEY = "records/csv.gz/locationid=7/year=2026/month={month:02d}/location-7-2026{month:02d}{day:02d}.csv.gz"
+
+
+def item(month: int, day: int, etag: str) -> str:
+    return f'<Contents><Key>{KEY.format(month=month, day=day)}</Key><ETag>"{etag}"</ETag></Contents>'
+
+
+def test_listing_follows_every_page():
+    pages = [
+        PAGE.format(items=item(11, 30, "a"), token="<NextContinuationToken>x+/=</NextContinuationToken>"),
+        PAGE.format(items=item(12, 1, "b"), token=""),
+    ]
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        return pages[len(asked) - 1].encode()
+
+    files = openaq.list_files(7, since=date(2026, 11, 1), fetch=fetch)
+
+    assert files == {KEY.format(month=11, day=30): "a", KEY.format(month=12, day=1): "b"}
+    assert "continuation-token=x%2B%2F%3D" in asked[1]
+
+
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [
+        ({(11, 30): "a", (12, 1): "b"}, []),
+        ({(11, 30): "a", (12, 1): "b", (12, 2): "c"}, ["2026-12"]),  # a new day
+        ({(11, 30): "changed", (12, 1): "b"}, ["2026-11"]),  # an old day published again
+        ({(12, 1): "b"}, ["2026-11"]),  # a day withdrawn
+    ],
+)
+def test_only_months_that_differ_are_rebuilt(now, expected):
+    def keys(files):
+        return {KEY.format(month=month, day=day): etag for (month, day), etag in files.items()}
+
+    assert openaq.changed_months(keys({(11, 30): "a", (12, 1): "b"}), keys(now)) == expected
+
+
+def test_model_data_is_loaded_again_while_it_can_still_change(tmp_path):
+    assert open_meteo.first_day_to_load(tmp_path, date(2026, 12, 10)) == date(2022, 8, 5)
+    (tmp_path / "2026-11.parquet").touch()
+    assert open_meteo.first_day_to_load(tmp_path, date(2026, 12, 10)) == date(2026, 11, 1)
+    assert open_meteo.first_day_to_load(tmp_path, date(2026, 12, 25)) == date(2026, 12, 1)
+
+
+def test_an_answer_is_split_by_month_and_loading_twice_changes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(open_meteo, "RAW", tmp_path)
+    start = datetime(2026, 11, 30, 22, tzinfo=UTC)
+    hours = [int((start + timedelta(hours=h)).timestamp()) for h in range(4)]
+    body = json.dumps({"hourly": {"time": hours, "pm2_5": [1, 2, None, 4], "pm10": [5, 6, 7, 8]}}).encode()
+    con = duckdb.connect()
+
+    for _ in range(2):
+        months = open_meteo.load_city(
+            con, open_meteo.CAMS, City("hanoi", 21, 105), date(2026, 12, 1), fetch=lambda url: body
+        )
+        assert months == ["2026-11", "2026-12"]
+
+    rows = con.execute(f"select pm2_5 from '{tmp_path.as_posix()}/cams/*/*.parquet' order by observed_at")
+    assert rows.fetchall() == [(1,), (2,), (None,), (4,)]
+
+
+def test_an_answer_without_the_asked_variable_is_an_error(tmp_path):
+    body = json.dumps({"hourly": {"time": [0], "pm2_5": [1]}}).encode()
+    with pytest.raises(RuntimeError, match="pm10"):
+        open_meteo.write_months(duckdb.connect(), open_meteo.CAMS, body, tmp_path)
