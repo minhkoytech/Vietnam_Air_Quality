@@ -7,8 +7,11 @@ import urllib.request
 RETRY_STATUS = {429, 500, 502, 503, 504}
 
 
-def get(url: str, attempts: int = 5, wait: float = 2.0) -> bytes:
-    """Return the body of `url`. Retry what may pass on its own, fail at once on the rest."""
+def get(url: str, attempts: int = 6, wait: float = 2.0) -> bytes:
+    """Return the body of `url`. Retry what may pass on its own, fail at once on the rest.
+
+    The waits add up to 62 seconds, because Open-Meteo counts its calls per minute.
+    """
     for attempt in range(1, attempts + 1):
         try:
             with urllib.request.urlopen(url, timeout=60) as response:
