@@ -6,7 +6,7 @@ with hourly as (
         avg(value) filter (quality = 'ok') as pm25,
         count(*) filter (quality = 'ok') as good_readings,
         count(*) as readings,
-        mode(quality) filter (quality <> 'ok') as main_problem
+        min(quality) filter (quality <> 'ok') as main_problem -- error_code, then negative, then out_of_range
     from {{ ref('stg_station_readings') }}
     where parameter = 'pm25'
     group by station_id, hour_start
@@ -18,7 +18,8 @@ expected as (
     select
         station_id,
         date_trunc('month', hour_start) as month,
-        mode(readings) as readings_per_hour
+        -- Not mode(): when two counts are equally common it picks either, so a rebuild could differ.
+        quantile_disc(readings, 0.5) as readings_per_hour
     from hourly
     group by station_id, month
 ),
