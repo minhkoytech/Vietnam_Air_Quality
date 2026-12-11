@@ -18,6 +18,10 @@ concurrency:
   group: daily
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash # with pipefail, which the default shell leaves out
+
 jobs:
   refresh:
     runs-on: ubuntu-latest
@@ -34,13 +38,19 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install --editable .
 
+      # Saving replaces the whole branch, and old forecasts cannot be loaded again. So only "there is no such
+      # branch" (exit code 2) may start from nothing. Any other failure stops the job here.
       - name: Restore the data loaded so far
         run: |
-          if git fetch --depth 1 origin data; then
-            mkdir -p data && git archive FETCH_HEAD | tar -x -C data
-          else
+          found=0
+          git ls-remote --exit-code origin refs/heads/data || found=$?
+          if [ "$found" = 2 ]; then
             echo "No data branch yet: this run loads everything from 2022."
+            exit 0
           fi
+          git fetch --depth 1 origin data
+          mkdir -p data
+          git archive FETCH_HEAD | tar -x -C data
 
       # Stops here if loading fails or a dbt test fails, so yesterday's page stays online.
       - run: python -m airq
