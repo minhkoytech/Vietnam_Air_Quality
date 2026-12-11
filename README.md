@@ -44,8 +44,9 @@ above the limit. One multiplication stays, because it fits in SQL and can be exp
 
 **These scores are a little too good.** Open-Meteo does not keep old CAMS forecasts, so the trial uses
 the last values issued for each day. Since 11 December 2026 every model run is saved when it comes
-out, and `fct_forecast` compares it with the readings four days later. The page switches to that
-score once there are 30 of them.
+out, and `fct_forecast` compares it with the readings four days later. `mart_forecast_score` counts each
+station day once, with the newest forecast from the day before, next to the raw model and the station's
+mean on the same days. The page shows that score once 30 days are measured.
 
 ## The map
 
@@ -88,6 +89,23 @@ Chính barely changed over five months (28.3 to 29.2), while Bách Khoa rose ove
 Bad readings are labelled, never deleted, and a dbt test checks that every station hour in the
 archive is still counted at the end.
 
+## When something fails
+
+The first scheduled run started **14 hours and 45 minutes late**. That matters more than it sounds: CAMS
+replaces its forecast every 12 hours, and a forecast that was not saved in time is gone. So the daily job
+is built for late runs and for sources that are down.
+
+| What goes wrong | What happens |
+|---|---|
+| A run starts late | Each of the two daily CAMS forecasts has two scheduled runs that can catch it. Every run records how late it was, and the page shows the worst of the last 30 days |
+| One source is down | The others are still loaded and saved, and the page is built with the last good files of that source. The job turns red |
+| A dbt test fails | What was loaded is saved, so no forecast is lost, but the page stays as it was. The job turns red |
+| A source goes quiet without an error | `mart_source` compares its age with [`sources.csv`](transform/seeds/sources.csv). The page marks it as late and the job turns red |
+| The saved data cannot be fetched | The job stops at once. Starting from nothing would overwrite the old forecasts, and they cannot be loaded again |
+| The whole job stops running | The page compares its own age with the reader's clock and says so after 36 hours |
+
+Every step of every run is one line in `run_log.jsonl`, which dbt turns into `mart_run`.
+
 ## How it works
 
 ```mermaid
@@ -95,7 +113,7 @@ flowchart LR
     A["OpenAQ archive<br/>(public S3)"] --> L["python -m airq load"]
     B["Open-Meteo<br/>CAMS model and forecast, weather"] --> L
     L --> P[("Parquet, one file<br/>per station and month")]
-    P --> D["dbt on DuckDB<br/>18 models, 35 tests"]
+    P --> D["dbt on DuckDB<br/>22 models, 41 tests"]
     D --> J["site/data.json"] --> W["Static page"]
 ```
 
@@ -108,7 +126,7 @@ flowchart LR
 | Each forecast run is saved once and never rewritten | It is the only way to score a forecast honestly later |
 | The loaded data lives on a `data` branch with a single commit | The scheduled job needs a memory, and the repository must not grow every day |
 | The map asks for all 321 points in one request | Two requests a run instead of 642, and the answer is refused if one point is missing |
-| The daily job is scheduled twice | GitHub skipped the very first scheduled run. Running twice is harmless, because loading is repeatable |
+| The job is scheduled four times a day | Scheduled runs on GitHub can be hours late. Running again is harmless, because loading is repeatable |
 | The page is published only after every dbt test passes | Yesterday's correct page is better than today's wrong one |
 
 ## Run it
@@ -125,8 +143,8 @@ pytest                                          # offline, about 20 seconds
 ```
 
 The tests build the whole warehouse from invented stations, each with one known fault, and check that
-every fault is caught. Two GitHub Actions workflows do the rest: `ci` runs the tests, and `daily`
-refreshes the data and the page.
+every fault is caught. Others take one source or the build away and check what the run still does. Two
+GitHub Actions workflows do the rest: `ci` runs the tests, and `daily` refreshes the data and the page.
 
 ## Limits
 
