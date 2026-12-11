@@ -56,15 +56,25 @@ function showTip(event, text) {
   tip.style.left = `${Math.max(8, Math.min(event.clientX + 14, innerWidth - box.width - 8))}px`;
   tip.style.top = `${event.clientY + 18 + box.height > innerHeight ? event.clientY - box.height - 12 : event.clientY + 18}px`;
 }
-document.addEventListener("pointermove", (event) => {
-  const target = event.target.closest?.("[data-tip]");
-  if (target) showTip(event, target.dataset.tip);
-  else if (!event.target.closest?.("[data-live]")) tip.hidden = true;
-});
+// A finger tapping a chart sends no pointermove, only pointerdown.
+for (const type of ["pointermove", "pointerdown"])
+  document.addEventListener(type, (event) => {
+    const target = event.target.closest?.("[data-tip]");
+    if (target) showTip(event, target.dataset.tip);
+    else if (!event.target.closest?.("[data-live]")) tip.hidden = true;
+  });
 document.addEventListener("pointerleave", () => (tip.hidden = true));
+document.addEventListener("scroll", () => (tip.hidden = true), { passive: true });
 
 const limitOn = (day, standard = "vietnam") =>
   data.limits.find((l) => l.standard === standard && l.valid_from <= day && day <= l.valid_to).daily_limit;
+
+// An old page must not show a past day as a forecast, so compare with the reader's own date.
+const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
+const comingDays = (rows) => [...new Set(rows.map((row) => row.day))].filter((day) => day >= today).slice(0, 2);
+const weekday = new Intl.DateTimeFormat("vi-VN", { weekday: "long", timeZone: "UTC" });
+const named = (day) => `${weekday.format(new Date(day)).toLowerCase()} ${date(day).replace(/\/\d{4}$/, "")}`;
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
 // Draws a chart at the width it really has, and again when that width changes.
 function responsive(id, draw) {
@@ -135,12 +145,7 @@ function responsive(id, draw) {
 // ---------- forecast ----------
 
 {
-  // An old page must not show a past day as a forecast, so compare with the reader's own date.
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
-  const days = [...new Set(data.forecast.map((f) => f.day))].filter((day) => day >= today).slice(0, 2);
-  const weekday = new Intl.DateTimeFormat("vi-VN", { weekday: "long", timeZone: "UTC" });
-  const named = (day) => `${weekday.format(new Date(day)).toLowerCase()} ${date(day).replace(/\/\d{4}$/, "")}`;
-  const capital = (text) => text[0].toUpperCase() + text.slice(1);
+  const days = comingDays(data.forecast);
   if (days.length) {
     const shown = data.forecast.filter((f) => days.includes(f.day));
     const first = shown.filter((f) => f.day === days[0]);
