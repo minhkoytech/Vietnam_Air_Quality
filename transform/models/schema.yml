@@ -19,6 +19,11 @@ models:
     data_tests:
       - unique_rows: {arguments: {columns: [city, hour_start]}}
 
+  - name: stg_model_forecast
+    description: What each CAMS run said about the days ahead, saved when it was issued.
+    data_tests:
+      - unique_rows: {arguments: {columns: [run_at, city, hour_start]}}
+
   - name: stg_weather_hourly
     description: ERA5 weather, one point per city.
     data_tests:
@@ -43,6 +48,11 @@ models:
       - name: peer_check
         data_tests:
           - accepted_values: {arguments: {values: [accepted, rejected, not_compared]}}
+
+  - name: int_station_factor
+    description: How each station compared with the CAMS model over the 28 newest published days.
+    data_tests:
+      - unique_rows: {arguments: {columns: [station_id, made_on]}}
 
   - name: dim_station
     columns:
@@ -82,3 +92,17 @@ models:
     columns:
       - name: city
         data_tests: [unique, not_null]
+
+  - name: mart_forecast_check
+    description: The forecast tried on past days, against the raw model and the station's recent mean.
+    columns:
+      - name: city
+        data_tests: [unique, not_null]
+
+  - name: fct_forecast
+    description: Real forecasts, one row per model run, station and day, scored once the day is measured.
+    data_tests:
+      - unique_rows: {arguments: {columns: [run_at, station_id, day]}}
+    columns:
+      - name: forecast_pm25
+        data_tests: [not_null]

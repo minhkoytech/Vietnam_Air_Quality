@@ -12,6 +12,9 @@ vars:
   min_hours_per_day: 18    # 75% of a day, the usual rule for a daily mean
   min_peer_correlation: 0.3   # below this, a station does not follow its neighbours at all
   max_peer_ratio: 3           # more than 3 times above or below its neighbours
+  publication_delay_days: 4   # the newest day OpenAQ has when the pipeline runs at night
+  factor_days: 28             # how far back a forecast looks to compare a station with the model
+  min_factor_days: 10
 
 models:
   air_quality:

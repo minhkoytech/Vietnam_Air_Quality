@@ -70,6 +70,18 @@ def warehouse(tmp_path_factory):
                 ) to '{(target / "all.parquet").as_posix()}'"""
             )
 
+        # A run at 19:00 on the last measured day, saying twice the usual level from the next midnight on.
+        target = raw / "cams_forecast" / f"city={city}"
+        target.mkdir(parents=True)
+        con.execute(
+            f"""copy (
+                select timestamptz '{start}' + to_hours({hours - 5}) as run_at,
+                       timestamptz '{start}' + to_hours({hours - 5} + h) as observed_at,
+                       case when h < 5 then 60.0 else 120.0 end as pm2_5
+                from range(60) as t(h)
+            ) to '{(target / "run.parquet").as_posix()}'"""
+        )
+
     path = folder / "warehouse.duckdb"
     build(raw, path, check_freshness=False)
     return path
@@ -135,6 +147,28 @@ def test_the_limit_changes_with_the_new_year(con):
 def test_the_evening_peak_is_found(con):
     worst = one(con, "select arg_max(hour_of_day, vs_day_mean) from mart_hour_of_day where city = 'hanoi'")
     assert worst[0] in (19, 20, 21)
+
+
+def test_a_forecast_is_the_model_times_the_usual_ratio_of_the_station(con):
+    # The newest day a forecast may use is 4 days old: later ones are not published yet that morning.
+    usual = one(
+        con,
+        f"""select exp(avg(ln(pm25 / 60))), count(*) from fct_air_daily where station_id = {STEADY}
+            and day between date '2026-03-22' - 31 and date '2026-03-22' - 4""",
+    )
+    rows = con.execute(
+        f"""select day::varchar, days_ahead, forecast_pm25 / 120, low_pm25 < forecast_pm25,
+                   measured_pm25 from fct_forecast where station_id = {STEADY} order by day"""
+    ).fetchall()
+    assert usual[1] == 28
+    assert rows == [  # 55 hours hold two full days; the third is cut off
+        ("2026-03-22", 0, pytest.approx(usual[0]), True, None),
+        ("2026-03-23", 1, pytest.approx(usual[0]), True, None),
+    ]
+
+
+def test_a_station_without_trusted_days_gets_no_forecast(con):
+    assert one(con, f"select count(*) from fct_forecast where station_id = {BROKEN}") == (0,)
 
 
 def test_the_export_holds_every_trusted_day(con, warehouse, tmp_path):
