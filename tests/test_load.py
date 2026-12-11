@@ -7,7 +7,7 @@ import duckdb
 import pytest
 
 from airq import open_meteo, openaq
-from airq.config import City
+from airq.config import City, map_points
 
 PAGE = """<?xml version="1.0"?>
 <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{items}{token}</ListBucketResult>"""
@@ -96,6 +96,19 @@ def test_a_forecast_run_is_saved_once_and_without_older_hours(tmp_path, monkeypa
     saved = tmp_path / "cams_forecast" / "city=hanoi" / "2026-12-10T12.parquet"
     rows = con.execute(f"select epoch(run_at), pm2_5 from '{saved.as_posix()}' order by observed_at")
     assert rows.fetchall() == [(run_at.timestamp(), 12), (run_at.timestamp(), 13)]
+
+
+def test_every_place_lies_in_a_cell_of_the_map():
+    points = map_points()
+    cells = {(p.latitude, p.longitude) for p in points if p.point_id > 67}
+    assert len({p.point_id for p in points}) == len(points)
+    outside = [
+        p.point_id
+        for p in points
+        if p.point_id <= 67
+        and not any(abs(p.latitude - a) <= 0.21 and abs(p.longitude - b) <= 0.21 for a, b in cells)
+    ]
+    assert outside == [66, 67]  # Hoàng Sa and Trường Sa are drawn as points of their own
 
 
 def test_an_answer_without_the_asked_variable_is_an_error(tmp_path):

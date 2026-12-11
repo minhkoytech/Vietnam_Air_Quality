@@ -24,5 +24,7 @@ seeds:
   air_quality:
     stations:
       +column_types: {station_id: integer, latitude: double, longitude: double}
+    map_points:
+      +column_types: {point_id: integer, place: varchar, province_id: integer, latitude: double, longitude: double, elevation_m: integer}
     pm25_limits:
       +column_types: {valid_from: date, valid_to: date, daily_limit: double}
