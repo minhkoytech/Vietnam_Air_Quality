@@ -1,14 +1,16 @@
 # Vietnam Air Quality
 
 When is the air in Hanoi and Ho Chi Minh City cleanest, and which sensors can you believe? A daily
-pipeline loads PM2.5 readings from 34 public stations, throws out the ones that are wrong, and
-builds a page in Vietnamese. Every source is free and open, with no account or API key.
+pipeline loads PM2.5 readings from 34 public stations, throws out the ones that are wrong, forecasts
+the next two days in Hanoi, and builds
+[a page in Vietnamese](https://minhkoytech.github.io/Vietnam_Air_Quality/). Every source is free and
+open, with no account or API key.
 
-![The page: PM2.5 by hour, newest readings, and the effect of wind](docs/page.png)
+![The page: PM2.5 by hour, the forecast, and the newest readings](docs/page.png)
 
 ## What the data says
 
-Measured from September 2022 to 6 December 2026.
+Measured from September 2022 to 7 December 2026.
 
 - **Hanoi's air is cleanest around 2 pm, not at dawn.** It is 20% below the day's mean at 14:00 and
   12% above it at 19:00. From 5 to 7 am it is still 7% above.
@@ -19,6 +21,31 @@ Measured from September 2022 to 6 December 2026.
 - **The free global model is a weak substitute for sensors.** When CAMS says Hanoi is above
   Vietnam's daily limit, stations agree half of the time. In Ho Chi Minh City it catches 14% of the
   days that really are above it.
+
+## The forecast
+
+`forecast = CAMS model × how the station compared with the model over its last 28 published days`
+
+Tried on every past day, using only station readings that were already published that morning:
+
+| Average error, µg/m³ | Hanoi | Ho Chi Minh City |
+|---|---|---|
+| CAMS model as it is | 16.7 | 10.2 |
+| The station's mean over the last 28 days | 14.3 | **7.1** |
+| This forecast | **9.9** | 7.7 |
+
+In Hanoi, 73% of its warnings are right, against 49% for the raw model, and it catches 75% of the
+days above the limit. In Ho Chi Minh City it does not beat a plain mean, so the page shows no forecast
+there. That rule is a column in `mart_forecast_check`, not a decision made by hand.
+
+A ridge regression on the same inputs was slightly better in a separate trial: 10.1 against 10.5 in
+Hanoi. In Ho Chi Minh City it did beat the plain mean, 6.3 against 7.0, but caught only 5% of the days
+above the limit. One multiplication stays, because it fits in SQL and can be explained in a sentence.
+
+**These scores are a little too good.** Open-Meteo does not keep old CAMS forecasts, so the trial uses
+the last values issued for each day. Since 11 December 2026 every model run is saved when it comes
+out, and `fct_forecast` compares it with the readings four days later. The page switches to that
+score once there are 30 of them.
 
 ## What makes the data hard
 
@@ -37,7 +64,7 @@ The readings look clean until you check them.
 third between April–October 2024 and the same months of 2026, from 25.7 to 34.2 µg/m³. But the
 number of stations behind it fell from about 10 a day to 3, so this mostly shows which stations are
 left. The few that can be compared with themselves, month by month from 2025 to 2026, disagree: Nhân
-Chính did not change over five months (29.2 and 29.2), while Bách Khoa rose over three (29.2 to 35.7).
+Chính barely changed over five months (28.3 to 29.2), while Bách Khoa rose over four (28.1 to 33.8).
 
 Bad readings are labelled, never deleted, and a dbt test checks that every station hour in the
 archive is still counted at the end.
@@ -47,9 +74,9 @@ archive is still counted at the end.
 ```mermaid
 flowchart LR
     A["OpenAQ archive<br/>(public S3)"] --> L["python -m airq load"]
-    B["Open-Meteo<br/>CAMS model, ERA5 weather"] --> L
+    B["Open-Meteo<br/>CAMS model and forecast, ERA5 weather"] --> L
     L --> P[("Parquet, one file<br/>per station and month")]
-    P --> D["dbt on DuckDB<br/>11 models, 24 tests"]
+    P --> D["dbt on DuckDB<br/>15 models, 30 tests"]
     D --> J["site/data.json"] --> W["Static page"]
 ```
 
@@ -59,7 +86,9 @@ flowchart LR
 | Raw files keep the error codes | Cleaning rules can change without downloading again, and what was rejected can be counted |
 | A month is the unit of loading | A failed or repeated run overwrites whole files, so it can never duplicate a reading |
 | Each hour is compared with the mean of its own station and day | A station closing, or one bad week, cannot tilt the result |
+| Each forecast run is saved once and never rewritten | It is the only way to score a forecast honestly later |
 | The loaded data lives on a `data` branch with a single commit | The scheduled job needs a memory, and the repository must not grow every day |
+| The daily job is scheduled twice | GitHub skipped the very first scheduled run. Running twice is harmless, because loading is repeatable |
 | The page is published only after every dbt test passes | Yesterday's correct page is better than today's wrong one |
 
 ## Run it
@@ -81,13 +110,15 @@ refreshes the data and the page.
 
 ## Limits
 
-- The page is three days behind, because that is how the archive publishes.
+- Readings on the page are at least three days old, because that is how the archive publishes.
 - Three of the 34 stations are private sensors, and one of them is on a 13th floor.
 - The neighbour check needs at least two other stations at the same hour. With few stations left, one
   broken sensor can make a good one look wrong.
 - The stations were found once, by scanning all 56,824 stations in the archive for those inside
   Vietnam with at least 30 days of data. New stations have to be added to
   [`stations.csv`](transform/seeds/stations.csv) by hand.
+- The station half of a forecast is worked out again on every run, so a reading that arrives months late
+  can still move an old forecast a little.
 - Weather and model values are one point per city, while some stations are 40 km from the centre.
 
 ## Sources
