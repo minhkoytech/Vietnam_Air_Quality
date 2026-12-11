@@ -132,6 +132,61 @@ function responsive(id, draw) {
   });
 }
 
+// ---------- forecast ----------
+
+{
+  // An old page must not show a past day as a forecast, so compare with the reader's own date.
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
+  const days = [...new Set(data.forecast.map((f) => f.day))].filter((day) => day >= today).slice(0, 2);
+  const weekday = new Intl.DateTimeFormat("vi-VN", { weekday: "long", timeZone: "UTC" });
+  const named = (day) => `${weekday.format(new Date(day)).toLowerCase()} ${date(day).replace(/\/\d{4}$/, "")}`;
+  const capital = (text) => text[0].toUpperCase() + text.slice(1);
+  if (days.length) {
+    const shown = data.forecast.filter((f) => days.includes(f.day));
+    const first = shown.filter((f) => f.day === days[0]);
+    const above = first.filter((f) => f.pm25 > f.vietnam_limit).length;
+    const places = data.cities.filter((c) => shown.some((f) => station[f.station_id].city === c.city)).map((c) => c.city_name).join(" và ");
+    const checks = data.forecast_check.filter((c) => c.is_useful);
+    const total = (key) => checks.reduce((sum, c) => sum + c[key], 0);
+    const mean = (key) => checks.reduce((sum, c) => sum + c[key] * c.station_days, 0) / total("station_days");
+
+    $("forecast-title").textContent = `Dự báo ${named(days[0])}: ` + (above
+      ? `${above} trên ${first.length} trạm ở ${places} dễ vượt chuẩn`
+      : `${first.length} trạm ở ${places} đều dưới chuẩn`);
+    $("forecast-text").textContent =
+      `Trung bình ngày, µg/m³. Chấm là dự báo, dải nhạt là khoảng chứa số đo thật trong 8 trên 10 ngày cũ, vạch đứng là chuẩn Việt Nam.`;
+
+    const max = Math.max(...shown.map((f) => Math.max(f.high, f.vietnam_limit))) * 1.02;
+    const rows = el("div", { class: "rows" });
+    for (const day of days) {
+      rows.append(el("div", { class: "head" }, capital(named(day))));
+      for (const f of shown.filter((f) => f.day === day)) {
+        const range = `${whole.format(f.low)} đến ${whole.format(f.high)}`;
+        rows.append(
+          el("div", { class: "name" }, station[f.station_id].station_name),
+          el("div", { class: "value" }, whole.format(f.pm25) + " ", el("small", {}, f.pm25 > f.vietnam_limit ? "▲ dễ vượt chuẩn" : "✓ dưới chuẩn")),
+          el("div", { class: "bar", "data-tip": `${whole.format(f.pm25)} µg/m³\nKhoảng ${range}` },
+            el("b", { class: "range", style: `left:${(100 * f.low) / max}%;width:${(100 * (f.high - f.low)) / max}%` }),
+            el("i", { style: `left:${(100 * f.pm25) / max}%` }),
+            el("u", { style: `left:${(100 * f.vietnam_limit) / max}%` })));
+      }
+    }
+    $("forecast-chart").append(rows, table(["Ngày", "Trạm", "Dự báo", "Khoảng"],
+      shown.map((f) => [capital(named(f.day)), station[f.station_id].station_name, whole.format(f.pm25), `${whole.format(f.low)} đến ${whole.format(f.high)}`])));
+
+    const score = data.forecast_score[0];
+    const left = data.forecast_check.filter((c) => !c.is_useful).map((c) => CITY[c.city]);
+    $("forecast-note").textContent =
+      `Thử lại trên ${whole.format(total("station_days"))} ngày-trạm cũ: sai trung bình ${whole.format(mean("forecast_error"))} µg/m³, mô hình gốc sai ${whole.format(mean("model_error"))}. ` +
+      `Khi báo vượt chuẩn thì đúng ${whole.format((100 * total("warned_and_above")) / total("warned"))}%. ` +
+      (score.station_days >= 30
+        ? `Dự báo thật đã chấm được ${whole.format(score.station_days)} lần, sai trung bình ${whole.format(score.error)} µg/m³. `
+        : `Dự báo thật có thể kém hơn và đang chờ số đo để chấm. `) +
+      (left.length ? `Không có dự báo cho ${left.join(" và ")}, vì ở đó cách này chưa hơn việc lấy trung bình 28 ngày gần nhất.` : "");
+    $("forecast").hidden = false;
+  }
+}
+
 // ---------- latest ----------
 
 {

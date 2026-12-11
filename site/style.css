@@ -65,6 +65,9 @@ th { font-weight: 600; color: var(--ink); position: sticky; top: 0; background: 
 .rows .bar { position: relative; height: 16px; }
 .rows .bar b { position: absolute; inset: 0 auto 0 0; border-radius: 0 4px 4px 0; }
 .rows .bar u { position: absolute; top: -5px; bottom: -5px; width: 1px; background: var(--ink); }
+.rows .bar b.range { border-radius: 4px; background: var(--q2); opacity: .45; }
+.rows .bar i { position: absolute; top: 2px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--s1); }
+.note { margin-top: 14px; font-size: 14px; color: var(--ink-2); }
 .rows .value { font-variant-numeric: tabular-nums; }
 .rows .value small { color: var(--ink-2); font-size: 13px; }
 .rows .head { grid-column: 1 / -1; color: var(--ink-2); font-size: 13px; margin-top: 6px; }

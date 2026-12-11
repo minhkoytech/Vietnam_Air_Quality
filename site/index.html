@@ -20,6 +20,13 @@
     <figure id="hour-chart"></figure>
   </section>
 
+  <section id="forecast" hidden>
+    <h2 id="forecast-title">Dự báo</h2>
+    <p id="forecast-text"></p>
+    <figure id="forecast-chart"></figure>
+    <p class="note" id="forecast-note"></p>
+  </section>
+
   <section>
     <h2 id="latest-title">Số đo mới nhất</h2>
     <p id="latest-text"></p>
@@ -53,8 +60,9 @@
   <footer>
     <h2>Cách làm</h2>
     <ul>
-      <li>Số đo lấy từ kho công khai của <a href="https://openaq.org">OpenAQ</a>. Kho này đăng dữ liệu sau khi ngày đó kết thúc 3 ngày, nên trang không có số của hôm nay.</li>
+      <li>Số đo lấy từ kho công khai của <a href="https://openaq.org">OpenAQ</a>. Kho này đăng dữ liệu sau khi ngày đó kết thúc 3 ngày, nên số đo trên trang luôn chậm vài ngày.</li>
       <li>Giá trị báo lỗi, số đứng yên từ 6 giờ trở lên và tháng mà trạm lệch hẳn các trạm xung quanh đều bị loại. Trung bình ngày chỉ tính khi có ít nhất 18 giờ tốt.</li>
+      <li>Dự báo lấy giá trị của mô hình CAMS nhân với tỷ lệ giữa số đo của trạm và mô hình trong 28 ngày đã công bố gần nhất.</li>
       <li>Chuẩn Việt Nam là trung bình ngày theo QCVN 05:2023/BTNMT: 50 µg/m³ đến hết năm 2025, 45 µg/m³ từ năm 2026. Mức khuyến nghị của WHO là 15 µg/m³.</li>
       <li>Mô hình là CAMS global, thời tiết là ERA5, cả hai lấy qua <a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0).</li>
       <li id="updated"></li>
