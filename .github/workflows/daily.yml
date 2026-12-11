@@ -25,7 +25,7 @@ defaults:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -52,8 +52,13 @@ jobs:
           mkdir -p data
           git archive FETCH_HEAD | tar -x -C data
 
-      # Stops here if loading fails or a dbt test fails, so yesterday's page stays online.
-      - run: python -m airq
+      # Goes on after a failure, to save what was loaded. The last step turns the job red.
+      - name: Load, build and export
+        id: refresh
+        continue-on-error: true
+        env:
+          AIRQ_SCHEDULE: ${{ github.event.schedule }}
+        run: python -m airq
 
       - name: Save the data as a single commit, so the repository does not grow every day
         run: |
@@ -66,8 +71,17 @@ jobs:
           git push --quiet --force \
             "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
 
+      # The page exists only if every dbt test passed. Without it, the last correct page stays online.
       - uses: actions/upload-pages-artifact@v5
+        if: hashFiles('site/data.json') != ''
         with:
           path: site
       - uses: actions/deploy-pages@v5
+        if: hashFiles('site/data.json') != ''
         id: deploy
+
+      - name: Report what failed
+        if: steps.refresh.outcome == 'failure'
+        run: |
+          echo "::error::A step failed. The log of 'Load, build and export' says which one."
+          exit 1
