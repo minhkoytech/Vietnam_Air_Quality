@@ -2,11 +2,11 @@
 
 When is the air in Hanoi and Ho Chi Minh City cleanest, and which sensors can you believe? A daily
 pipeline loads PM2.5 readings from 34 public stations, throws out the ones that are wrong, forecasts
-the next two days in Hanoi, and builds
+the next two days in Hanoi, maps dust and weather for the whole country, and builds
 [a page in Vietnamese](https://minhkoytech.github.io/Vietnam_Air_Quality/). Every source is free and
 open, with no account or API key.
 
-![The page: PM2.5 by hour, the forecast, and the newest readings](docs/page.png)
+![The page: PM2.5 by hour, and the map of Vietnam](docs/page.png)
 
 ## What the data says
 
@@ -47,6 +47,25 @@ the last values issued for each day. Since 11 December 2026 every model run is s
 out, and `fct_forecast` compares it with the readings four days later. The page switches to that
 score once there are 30 of them.
 
+## The map
+
+Dust, temperature, rain and wind for today and tomorrow, for the 34 provinces and cities Vietnam has had
+since July 2025. The data comes in cells of the CAMS model, 0.4 degrees or about 45 km. A province is the
+mean of its cells, each counted by the share of the province that lies in it. Those shares are the seed
+`province_cells.csv`, computed once from the borders, and a dbt test checks that they add up to 100%.
+Small provinces that share a cell look alike, because the data has no more detail than that.
+
+Borders have to be checked too. The first source tried, Natural Earth, draws Lai Châu 35% too small. The
+borders here are the 63 old provinces of geoBoundaries, merged into the new 34. Their areas are within 11%
+of the official ones, 3% on average.
+
+The 67 named places get weather for their own position and height, because a town can be 6 °C warmer than
+the mountains in the same cell. The cells use their mean height: taken at its centre, the cell next to
+Hà Giang was 9 °C, the top of a 2,100 m mountain, while the town had 21 °C.
+
+Dust on the map is the raw model. Only Hanoi and Ho Chi Minh City have stations to correct it with, and
+the page says so next to the map.
+
 ## What makes the data hard
 
 The readings look clean until you check them.
@@ -74,9 +93,9 @@ archive is still counted at the end.
 ```mermaid
 flowchart LR
     A["OpenAQ archive<br/>(public S3)"] --> L["python -m airq load"]
-    B["Open-Meteo<br/>CAMS model and forecast, ERA5 weather"] --> L
+    B["Open-Meteo<br/>CAMS model and forecast, weather"] --> L
     L --> P[("Parquet, one file<br/>per station and month")]
-    P --> D["dbt on DuckDB<br/>15 models, 30 tests"]
+    P --> D["dbt on DuckDB<br/>18 models, 35 tests"]
     D --> J["site/data.json"] --> W["Static page"]
 ```
 
@@ -88,6 +107,7 @@ flowchart LR
 | Each hour is compared with the mean of its own station and day | A station closing, or one bad week, cannot tilt the result |
 | Each forecast run is saved once and never rewritten | It is the only way to score a forecast honestly later |
 | The loaded data lives on a `data` branch with a single commit | The scheduled job needs a memory, and the repository must not grow every day |
+| The map asks for all 321 points in one request | Two requests a run instead of 642, and the answer is refused if one point is missing |
 | The daily job is scheduled twice | GitHub skipped the very first scheduled run. Running twice is harmless, because loading is repeatable |
 | The page is published only after every dbt test passes | Yesterday's correct page is better than today's wrong one |
 
@@ -119,13 +139,17 @@ refreshes the data and the page.
   [`stations.csv`](transform/seeds/stations.csv) by hand.
 - The station half of a forecast is worked out again on every run, so a reading that arrives months late
   can still move an old forecast a little.
-- Weather and model values are one point per city, while some stations are 40 km from the centre.
+- For the station charts, weather and model values are one point per city, while some stations are 40 km
+  from the centre.
 
 ## Sources
 
 - Station readings: [OpenAQ](https://openaq.org), from its
   [public archive](https://registry.opendata.aws/openaq/).
-- PM2.5 model: CAMS global atmospheric composition forecasts. Weather: ERA5. Both through
+- PM2.5 model: CAMS global atmospheric composition forecasts. Weather: ERA5 for the past, and the best
+  model Open-Meteo has for each place for the next days. All through
   [Open-Meteo](https://open-meteo.com), CC BY 4.0, free for non-commercial use.
+- Province borders: [geoBoundaries](https://www.geoboundaries.org), CC BY 4.0, merged and simplified, with
+  Hoàng Sa and Trường Sa drawn as points. Places: [GeoNames](https://www.geonames.org), CC BY 4.0.
 - Limits: QCVN 05:2023/BTNMT (50 µg/m³ a day until the end of 2025, 45 from 2026) and the WHO 2021
   guideline (15 µg/m³ a day).
