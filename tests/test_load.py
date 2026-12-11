@@ -1,5 +1,6 @@
 """The loaders, without the network."""
 
+import csv
 import json
 from datetime import UTC, date, datetime, timedelta
 
@@ -7,7 +8,7 @@ import duckdb
 import pytest
 
 from airq import open_meteo, openaq
-from airq.config import City, map_points
+from airq.config import ROOT, SEEDS, City, map_points
 
 PAGE = """<?xml version="1.0"?>
 <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{items}{token}</ListBucketResult>"""
@@ -96,6 +97,16 @@ def test_a_forecast_run_is_saved_once_and_without_older_hours(tmp_path, monkeypa
     saved = tmp_path / "cams_forecast" / "city=hanoi" / "2026-12-10T12.parquet"
     rows = con.execute(f"select epoch(run_at), pm2_5 from '{saved.as_posix()}' order by observed_at")
     assert rows.fetchall() == [(run_at.timestamp(), 12), (run_at.timestamp(), 13)]
+
+
+def test_every_province_is_drawn_and_has_a_place():
+    def ids(seed):
+        with (SEEDS / seed).open(encoding="utf-8", newline="") as file:
+            return {int(row["province_id"]) for row in csv.DictReader(file) if row["province_id"]}
+
+    drawn = {shape["province_id"] for shape in json.loads((ROOT / "site" / "vietnam.json").read_text())}
+    assert len(drawn) == 34
+    assert drawn == ids("provinces.csv") == ids("map_points.csv") == ids("province_cells.csv")
 
 
 def test_every_place_lies_in_a_cell_of_the_map():
