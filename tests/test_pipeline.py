@@ -82,6 +82,19 @@ def warehouse(tmp_path_factory):
             ) to '{(target / "run.parquet").as_posix()}'"""
         )
 
+    # The map: a place and two cells of province 4, from 07:00 on, so only the second day is whole.
+    (raw / "map").mkdir()
+    for source, columns in {
+        "cams": "point_id * 10.0 + h % 2 as pm2_5",
+        "weather_forecast": "20.0 + h % 24 as temperature_2m, 0.5 as precipitation, 3.0 as wind_speed_10m",
+    }.items():
+        con.execute(
+            f"""copy (
+                select point_id, timestamptz '2026-03-22 07:00:00+07' + to_hours(h) as observed_at, {columns}
+                from range(41) as t(h), (values (1), (68), (69)) as p(point_id)
+            ) to '{(raw / "map" / f"{source}.parquet").as_posix()}'"""
+        )
+
     path = folder / "warehouse.duckdb"
     build(raw, path, check_freshness=False)
     return path
@@ -169,6 +182,15 @@ def test_a_forecast_is_the_model_times_the_usual_ratio_of_the_station(con):
 
 def test_a_station_without_trusted_days_gets_no_forecast(con):
     assert one(con, f"select count(*) from fct_forecast where station_id = {BROKEN}") == (0,)
+
+
+def test_the_map_shows_only_whole_days(con):
+    rows = con.execute("select point_id, day::varchar, * exclude (point_id, day) from mart_map order by 1")
+    assert rows.fetchall() == [
+        (1, "2026-03-23", 10.5, 43.0, 12.0, 3.0),
+        (68, "2026-03-23", 680.5, 43.0, 12.0, 3.0),
+        (69, "2026-03-23", 690.5, 43.0, 12.0, 3.0),
+    ]
 
 
 def test_the_export_holds_every_trusted_day(con, warehouse, tmp_path):

@@ -106,3 +106,12 @@ models:
     columns:
       - name: forecast_pm25
         data_tests: [not_null]
+
+  - name: mart_map
+    description: Dust and weather per place or model cell and day. Raw model values.
+    data_tests:
+      - unique_rows: {arguments: {columns: [point_id, day]}}
+    columns:
+      - name: point_id
+        data_tests:
+          - relationships: {arguments: {to: ref('map_points'), field: point_id}}
