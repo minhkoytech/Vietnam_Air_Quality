@@ -85,6 +85,17 @@ QUERIES = {
     "quality": """
         select quality, count(*) as station_hours from int_station_hourly group by 1 order by 2 desc
     """,
+    # The page compares the age with the reader's clock, so a page that stopped updating says so itself.
+    "sources": """
+        select source, max_age_hours,
+               strftime(newest_at at time zone 'UTC', '%Y-%m-%dT%H:%M:%SZ') as newest_at
+        from mart_source order by source
+    """,
+    "scheduled_runs": """
+        select count(*) as runs, count(failed_steps) as failed, round(max(hours_late), 1) as most_hours_late,
+               min(run_started_at)::date as first_day
+        from mart_run where trigger = 'schedule' and run_started_at > now() - interval 30 day
+    """,
 }
 
 

@@ -471,5 +471,52 @@ function responsive(id, draw) {
       [s.station_name, CITY[s.city], month(s.first_month), month(s.last_month), whole.format(s.used_hours ?? 0), s.rejected_months])));
 }
 
+// ---------- age of the data ----------
+
+{
+  const parts = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "numeric", month: "numeric", hourCycle: "h23",
+  });
+  const time = (moment) => {
+    const part = Object.fromEntries(parts.formatToParts(moment).map((p) => [p.type, p.value]));
+    return `${part.hour}:${part.minute} ngày ${part.day}/${part.month}`;
+  };
+  // The newest reading is stamped at the end of its hour, so midnight still belongs to the day before.
+  const measured = (moment) => `số đo ngày ${time(new Date(moment - 1000)).split(" ngày ")[1]}`;
+  const loaded = (moment) => `tải lúc ${time(moment)}`;
+  const about = {
+    stations: ["Trạm đo (OpenAQ)", measured],
+    forecast: ["Dự báo bụi mịn (CAMS)", (moment) => `bản dự báo của ${time(moment)}`],
+    map: ["Bản đồ cả nước", loaded],
+    cams: ["Mô hình bụi mịn những ngày cũ", loaded],
+    weather: ["Thời tiết những ngày cũ", loaded],
+  };
+  const hoursOld = (iso) => (Date.now() - new Date(iso)) / 3_600_000;
+  const sources = Object.keys(about).map((name) => data.sources.find((s) => s.source === name));
+  const isLate = (s) => !s.newest_at || hoursOld(s.newest_at) > s.max_age_hours;
+  const late = sources.filter(isLate).length;
+  const updated = time(new Date(raw.generated_at));
+
+  $("sources-title").textContent = late
+    ? `${late} trên ${sources.length} nguồn dữ liệu đang chậm`
+    : `Cả ${sources.length} nguồn dữ liệu đều đúng hạn`;
+  const runs = data.scheduled_runs[0];
+  $("sources-text").textContent =
+    `Trang được dựng lại lúc ${updated}, giờ Việt Nam. ` +
+    (runs.runs
+      ? `Từ ${date(runs.first_day)} đến nay có ${runs.runs} lần chạy tự động, ${runs.failed} lần có lỗi, lần trễ nhất chậm ${number.format(runs.most_hours_late)} giờ so với lịch.`
+      : "");
+  $("sources-table").append(el("table", {},
+    el("thead", {}, el("tr", {}, ...["Nguồn", "Mới nhất", "Tình trạng"].map((h) => el("th", {}, h)))),
+    el("tbody", {}, ...sources.map((s) => el("tr", {},
+      el("td", {}, about[s.source][0]),
+      el("td", {}, s.newest_at ? about[s.source][1](new Date(s.newest_at)) : "chưa có"),
+      el("td", {}, isLate(s) ? "▲ chậm" : "✓ đúng hạn"))))));
+
+  if (hoursOld(raw.generated_at) > 36) {
+    $("stale").textContent = `Trang này ngừng cập nhật từ ${updated}. Phần dự báo và bản đồ có thể cũ hoặc không hiện.`;
+    $("stale").hidden = false;
+  }
+}
+
 $("station-count").textContent = data.stations.length;
-$("updated").textContent = `Cập nhật lúc ${new Date(raw.generated_at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} (giờ Việt Nam).`;

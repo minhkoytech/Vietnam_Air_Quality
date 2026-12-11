@@ -12,6 +12,7 @@
   <header>
     <h1>Nên ra ngoài lúc mấy giờ?</h1>
     <p class="lede">Bụi mịn PM2.5 ở Hà Nội và TP.HCM, tính từ số đo của <span id="station-count">các</span> trạm thật từ tháng 9/2022. Bản đồ cả nước vẽ từ dự báo của mô hình.</p>
+    <p class="warning" id="stale" hidden></p>
   </header>
 
   <section>
@@ -76,6 +77,12 @@
     <figure id="trust-chart"></figure>
   </section>
 
+  <section>
+    <h2 id="sources-title">Dữ liệu mới đến đâu</h2>
+    <p id="sources-text"></p>
+    <div id="sources-table"></div>
+  </section>
+
   <footer>
     <h2>Cách làm</h2>
     <ul>
@@ -85,7 +92,6 @@
       <li>Chuẩn Việt Nam là trung bình ngày theo QCVN 05:2023/BTNMT: 50 µg/m³ đến hết năm 2025, 45 µg/m³ từ năm 2026. Mức khuyến nghị của WHO là 15 µg/m³.</li>
       <li>Ranh giới tỉnh lấy từ <a href="https://www.geoboundaries.org">geoBoundaries</a> (CC BY 4.0), gộp theo 34 tỉnh thành từ tháng 7/2025 và làm gọn nét. Hoàng Sa và Trường Sa vẽ bằng chấm tròn. Tọa độ các thành phố lấy từ <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0).</li>
       <li>Mô hình là CAMS global, thời tiết cũ là ERA5, dự báo thời tiết là mô hình tốt nhất cho từng nơi, tất cả lấy qua <a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0).</li>
-      <li id="updated"></li>
     </ul>
   </footer>
 </main>
