@@ -47,7 +47,7 @@ figure { margin: 0; }
 a { color: inherit; }
 select {
   font: inherit; color: inherit; background: var(--surface);
-  border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; margin-right: 8px;
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; margin-right: 8px; max-width: calc(100% - 8px);
 }
 .controls { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 14px; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
