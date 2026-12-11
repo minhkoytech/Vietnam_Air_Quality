@@ -6,7 +6,7 @@ import logging
 import sys
 
 from airq.build import build
-from airq.export import TARGET, export
+from airq.export import TARGET, export, late_sources
 from airq.load import LOADERS
 from airq.run_log import Run
 
@@ -18,6 +18,12 @@ def publish() -> None:
     log.info("%s: %s station days", TARGET.name, len(data["daily"]["rows"]))
 
 
+def check_freshness() -> None:
+    late = late_sources()
+    if late:
+        raise RuntimeError("no new data: " + ", ".join(f"{name} since {since}" for name, since in late))
+
+
 def main(chosen: str | None = None) -> int:
     """Run the chosen step, or all. Returns 1 if anything failed, even when the page could be built."""
     run = Run()
@@ -25,11 +31,11 @@ def main(chosen: str | None = None) -> int:
         for name, loader in LOADERS.items():
             run.step(name, loader)
     # A source that failed still has the files of the last run, so building goes on without it. Wrong data is
-    # stopped by the dbt tests.
+    # stopped by the dbt tests, and old data is marked on the page.
     if chosen in (None, "build"):
         run.step("build", build)
-    if chosen in (None, "export") and "build" not in run.failed:
-        run.step("export", publish)
+    if chosen in (None, "export") and "build" not in run.failed and run.step("export", publish):
+        run.step("freshness", check_freshness)
     if run.failed:
         log.error("failed: %s", ", ".join(run.failed))
     return 1 if run.failed else 0

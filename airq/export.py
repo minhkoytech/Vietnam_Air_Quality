@@ -87,6 +87,15 @@ QUERIES = {
 }
 
 
+def late_sources(warehouse: Path = WAREHOUSE) -> list[tuple[str, str]]:
+    """Sources with nothing new for longer than `sources.csv` allows, and the time of their newest data."""
+    with duckdb.connect(str(warehouse), read_only=True) as con:
+        return con.execute(
+            """select source, coalesce(newest_at::varchar, 'the start')
+               from mart_source where is_late order by source"""
+        ).fetchall()
+
+
 def export(warehouse: Path = WAREHOUSE, target: Path = TARGET) -> dict:
     with duckdb.connect(str(warehouse), read_only=True) as con:
         con.execute("set timezone = 'Asia/Ho_Chi_Minh'")

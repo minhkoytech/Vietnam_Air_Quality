@@ -30,5 +30,7 @@ seeds:
       +column_types: {province_id: integer, province: varchar, merged_from: varchar}
     province_cells:
       +column_types: {province_id: integer, point_id: integer, share: double}
+    sources:
+      +column_types: {source: varchar, max_age_hours: integer}
     pm25_limits:
       +column_types: {valid_from: date, valid_to: date, daily_limit: double}

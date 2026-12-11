@@ -29,6 +29,11 @@ models:
     data_tests:
       - unique_rows: {arguments: {columns: [city, hour_start]}}
 
+  - name: stg_run_log
+    description: How each step of each run went, written by the pipeline itself.
+    data_tests:
+      - unique_rows: {arguments: {columns: [run_started_at, step]}}
+
   - name: int_station_hourly
     description: One row per station and hour. PM2.5 is null unless the hour passed every check.
     data_tests:
@@ -106,6 +111,18 @@ models:
     columns:
       - name: forecast_pm25
         data_tests: [not_null]
+
+  - name: mart_run
+    description: One row per run of the pipeline, with how late it started and what failed.
+    columns:
+      - name: run_started_at
+        data_tests: [unique, not_null]
+
+  - name: mart_source
+    description: How old each source is, and whether that is older than it should be.
+    columns:
+      - name: source
+        data_tests: [unique, not_null]
 
   - name: mart_map
     description: Dust and weather per place or model cell and day. Raw model values.

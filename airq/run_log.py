@@ -1,7 +1,7 @@
 """Write down how every step of every run went, next to the loaded data.
 
 GitHub can start a scheduled run many hours late, and one source can fail while the others work. Without a
-record, nobody could say how often.
+record, nobody could say how often. dbt turns this file into `mart_run` and `mart_source`.
 """
 
 import json

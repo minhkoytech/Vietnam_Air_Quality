@@ -1,5 +1,6 @@
 """Build the whole warehouse from 110 invented days with known faults, and check each is caught."""
 
+import json
 import math
 
 import duckdb
@@ -7,7 +8,7 @@ import pytest
 
 from airq.build import build
 from airq.config import station_ids
-from airq.export import export
+from airq.export import export, late_sources
 
 HANOI = [2161290, 2161291, 2161292, 2161293, 7441]
 HCMC = 3276359
@@ -95,8 +96,24 @@ def warehouse(tmp_path_factory):
             ) to '{(raw / "map" / f"{source}.parquet").as_posix()}'"""
         )
 
+    # Two runs: the first planned one started 14 hours late and lost a source, the second broke off.
+    now = con.execute("select now()").fetchone()[0].isoformat()
+    runs = [
+        ("2026-12-11T09:25:47+00:00", "2026-12-10T18:40:00+00:00", "stations", False),
+        ("2026-12-11T09:25:47+00:00", "2026-12-10T18:40:00+00:00", "cams", True),
+        (now, None, "cams", True),
+    ]
+    lines = [
+        json.dumps(
+            {"run_started_at": run, "trigger": "schedule" if planned else "local", "planned_at": planned,
+             "step": step, "step_started_at": run, "seconds": 1.5, "ok": ok, "files": 2, "error": None}
+        )
+        for run, planned, step, ok in runs
+    ]  # fmt: skip
+    (raw / "run_log.jsonl").write_text("\n".join([*lines, lines[-1][:40]]), encoding="utf-8")
+
     path = folder / "warehouse.duckdb"
-    build(raw, path, check_freshness=False)
+    build(raw, path)
     return path
 
 
@@ -182,6 +199,19 @@ def test_a_forecast_is_the_model_times_the_usual_ratio_of_the_station(con):
 
 def test_a_station_without_trusted_days_gets_no_forecast(con):
     assert one(con, f"select count(*) from fct_forecast where station_id = {BROKEN}") == (0,)
+
+
+def test_a_run_is_summed_up_and_half_a_line_is_skipped(con):
+    runs = con.execute(
+        "select trigger, round(hours_late, 2), seconds, failed_steps from mart_run order by run_started_at"
+    )
+    assert runs.fetchall() == [("schedule", 14.75, 3.0, "stations"), ("local", None, 1.5, None)]
+
+
+def test_old_and_missing_sources_are_late(con, warehouse):
+    late = dict(late_sources(warehouse))
+    assert set(late) == {"stations", "forecast", "map", "weather"}  # only `cams` was loaded just now
+    assert late["map"] == "the start"
 
 
 def test_the_map_shows_only_whole_days(con):

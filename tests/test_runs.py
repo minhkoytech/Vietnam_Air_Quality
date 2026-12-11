@@ -20,7 +20,7 @@ def steps(tmp_path, monkeypatch):
     done, target = [], tmp_path / "run_log.jsonl"
     monkeypatch.setattr(command, "Run", lambda: Run(target))
     monkeypatch.setattr(command, "LOADERS", {name: lambda n=name: done.append(n) for name in load.LOADERS})
-    for name in ("build", "publish"):
+    for name in ("build", "publish", "check_freshness"):
         monkeypatch.setattr(command, name, lambda n=name: done.append(n))
     return done, target
 
@@ -47,7 +47,7 @@ def test_one_source_down_does_not_stop_the_others(steps, monkeypatch):
 
     assert command.main() == 1  # so the job still turns red
 
-    assert done == ["forecast", "cams", "weather", "map", "build", "publish"]
+    assert done == ["forecast", "cams", "weather", "map", "build", "publish", "check_freshness"]
     failed = [step for step in log_of(target) if not step["ok"]]
     assert [(step["step"], step["error"]) for step in failed] == [
         ("stations", "RuntimeError: the source is down")
@@ -76,9 +76,9 @@ def test_no_page_is_written_when_a_dbt_test_fails(steps, monkeypatch):
 def test_a_run_without_failures(steps):
     done, target = steps
     assert command.main() == 0
-    assert done == [*load.LOADERS, "build", "publish"]
+    assert done == [*load.LOADERS, "build", "publish", "check_freshness"]
     assert command.main("load") == 0
-    assert len(log_of(target)) == 2 * len(load.LOADERS) + 2
+    assert len(log_of(target)) == 2 * len(load.LOADERS) + 3
 
 
 def test_a_broken_station_does_not_stop_the_others(monkeypatch):
