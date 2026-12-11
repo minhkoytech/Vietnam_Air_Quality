@@ -2,11 +2,14 @@ name: daily
 
 on:
   schedule:
-    # OpenAQ publishes a day at 17:00 UTC, 72 hours after it ends in Vietnam. The CAMS run of 12 UTC is
-    # out at about 22:00, before people in Vietnam get up. GitHub sometimes skips a scheduled run, and
-    # running twice is harmless, so the second run also covers for the first.
-    - cron: "40 18 * * *"
+    # CAMS makes a forecast twice a day, and each one replaces the one before it: the run of 12 UTC can be
+    # loaded from about 22:05 to 10:05, the run of 00 UTC from 10:05 to 22:05. GitHub starts scheduled runs
+    # late, once by almost 15 hours, so each half of the day gets two chances. Running again is harmless.
+    # OpenAQ publishes a day at 17:00 UTC, 72 hours after it ends in Vietnam.
     - cron: "50 22 * * *"
+    - cron: "20 4 * * *"
+    - cron: "40 10 * * *"
+    - cron: "40 18 * * *"
   workflow_dispatch:
 
 permissions:
