@@ -11,6 +11,7 @@ That is the only way to find out later how good the forecasts were.
 import json
 import os
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -62,38 +63,44 @@ def first_day_to_load(folder: Path, today: date) -> date:
     return max(FIRST_DAY, (today - timedelta(days=REVISED_DAYS)).replace(day=1))
 
 
-def build_url(source: Source, city: City, start: date, end: date) -> str:
+def build_url(source: Source, places: Sequence[City], start: date, end: date) -> str:
     return f"{source.url}?" + urlencode(
         {
-            "latitude": city.latitude,
-            "longitude": city.longitude,
+            "latitude": ",".join(str(place.latitude) for place in places),
+            "longitude": ",".join(str(place.longitude) for place in places),
             "hourly": ",".join(source.variables),
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
             "timeformat": "unixtime",
             "timezone": "GMT",
             **dict(source.options),
-        }
+        },
+        safe=",",
     )
 
 
 def read_answer(con: duckdb.DuckDBPyConnection, source: Source, body: bytes) -> None:
-    """Put one API answer into the temporary table `answer`, one row per hour."""
-    hourly = json.loads(body)["hourly"]
-    missing = [name for name in source.variables if name not in hourly]
+    """Put one API answer into the temporary table `answer`, one row per place and hour."""
+    places = json.loads(body)
+    if isinstance(places, dict):  # one place comes back without a list around it
+        places = [places]
+    missing = [name for name in source.variables if any(name not in place["hourly"] for place in places)]
     if missing:
         raise RuntimeError(f"{source.name}: the answer has no {', '.join(missing)}")
 
     with tempfile.TemporaryDirectory() as directory:
         answer = Path(directory) / "hourly.json"
-        answer.write_text(json.dumps(hourly))
+        answer.write_text(json.dumps([{"position": i, **place["hourly"]} for i, place in enumerate(places)]))
         types = ", ".join(f"{name}: 'DOUBLE[]'" for name in source.variables)
         con.execute(
             f"""
             create or replace temp table answer as
-            select to_timestamp(unnest(time)) as observed_at,
+            select position, to_timestamp(unnest(time)) as observed_at,
                    {", ".join(f"unnest({name}) as {name}" for name in source.variables)}
-            from read_json($path, columns = {{time: 'BIGINT[]', {types}}}, maximum_object_size = 100000000)
+            from read_json(
+                $path, columns = {{position: 'INTEGER', time: 'BIGINT[]', {types}}},
+                maximum_object_size = 100000000
+            )
             """,
             {"path": answer.as_posix()},
         )
@@ -115,7 +122,7 @@ def write_months(con: duckdb.DuckDBPyConnection, source: Source, body: bytes, fo
         con.execute(
             f"""
             copy (
-                select * from answer
+                select * exclude (position) from answer
                 where strftime(observed_at at time zone 'UTC', '%Y-%m') = '{month}'
                 order by observed_at
             ) to '{temporary.as_posix()}' (format parquet, compression zstd)
@@ -130,7 +137,7 @@ def load_city(
 ) -> list[str]:
     folder = RAW / source.name / f"city={city.city}"
     start = first_day_to_load(folder, today)
-    return write_months(con, source, fetch(build_url(source, city, start, today)), folder)
+    return write_months(con, source, fetch(build_url(source, [city], start, today)), folder)
 
 
 def latest_run(fetch=get) -> datetime:
@@ -144,7 +151,7 @@ def load_forecast(con: duckdb.DuckDBPyConnection, city: City, run_at: datetime, 
     if target.exists():
         return False
     start = run_at.date()
-    read_answer(con, CAMS, fetch(build_url(CAMS, city, start, start + timedelta(days=FORECAST_DAYS))))
+    read_answer(con, CAMS, fetch(build_url(CAMS, [city], start, start + timedelta(days=FORECAST_DAYS))))
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_suffix(".tmp")
     # Hours before the run started come from older runs, and hours after its end are empty.
