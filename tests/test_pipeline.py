@@ -72,16 +72,20 @@ def warehouse(tmp_path_factory):
             )
 
         # A run at 19:00 on the last measured day, saying twice the usual level from the next midnight on.
+        # Before it, two runs about 20 March, which is measured: 300 in the morning, then 120 in the evening.
         target = raw / "cams_forecast" / f"city={city}"
         target.mkdir(parents=True)
-        con.execute(
-            f"""copy (
-                select timestamptz '{start}' + to_hours({hours - 5}) as run_at,
-                       timestamptz '{start}' + to_hours({hours - 5} + h) as observed_at,
-                       case when h < 5 then 60.0 else 120.0 end as pm2_5
-                from range(60) as t(h)
-            ) to '{(target / "run.parquet").as_posix()}'"""
-        )
+        for name, first_hour, level in (
+            ("newest", hours - 5, 120.0), ("evening", hours - 53, 120.0), ("morning", hours - 65, 300.0)
+        ):  # fmt: skip
+            con.execute(
+                f"""copy (
+                    select timestamptz '{start}' + to_hours({first_hour}) as run_at,
+                           timestamptz '{start}' + to_hours({first_hour} + h) as observed_at,
+                           case when h < 5 then 60.0 else {level} end as pm2_5
+                    from range(60) as t(h)
+                ) to '{(target / f"{name}.parquet").as_posix()}'"""
+            )
 
     # The map: a place and two cells of province 4, from 07:00 on, so only the second day is whole.
     (raw / "map").mkdir()
@@ -188,13 +192,24 @@ def test_a_forecast_is_the_model_times_the_usual_ratio_of_the_station(con):
     )
     rows = con.execute(
         f"""select day::varchar, days_ahead, forecast_pm25 / 120, low_pm25 < forecast_pm25,
-                   measured_pm25 from fct_forecast where station_id = {STEADY} order by day"""
+                   measured_pm25 from fct_forecast
+            where station_id = {STEADY} and run_at = (select max(run_at) from fct_forecast) order by day"""
     ).fetchall()
     assert usual[1] == 28
     assert rows == [  # 55 hours hold two full days; the third is cut off
         ("2026-03-22", 0, pytest.approx(usual[0]), True, None),
         ("2026-03-23", 1, pytest.approx(usual[0]), True, None),
     ]
+
+
+def test_a_real_forecast_is_scored_once_per_day_with_the_newest_run(con):
+    score = con.execute(
+        "select days, station_days, model_error, forecast_error from mart_forecast_score where city = 'hanoi'"
+    ).fetchone()
+    measured = "from fct_air_daily where city = 'hanoi' and day = date '2026-03-20'"
+    assert score[:2] == (1, 4)
+    assert score[2] == pytest.approx(one(con, f"select avg(120 - pm25) {measured}")[0])
+    assert 0 < score[3] < 60  # with the run of the morning, 300 instead of 120, it would be far above
 
 
 def test_a_station_without_trusted_days_gets_no_forecast(con):

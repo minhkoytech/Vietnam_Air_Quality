@@ -12,6 +12,8 @@ select
     m.city,
     m.day,
     m.day - m.first_day as days_ahead,
+    m.model_pm25,
+    f.recent_pm25,
     f.factor * m.model_pm25 as forecast_pm25,
     f.factor * m.model_pm25 * c.range_low as low_pm25,
     f.factor * m.model_pm25 * c.range_high as high_pm25,

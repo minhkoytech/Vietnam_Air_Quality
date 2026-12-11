@@ -112,6 +112,12 @@ models:
       - name: forecast_pm25
         data_tests: [not_null]
 
+  - name: mart_forecast_score
+    description: Real forecasts against what was measured, the raw model and the station's recent mean.
+    columns:
+      - name: city
+        data_tests: [unique, not_null]
+
   - name: mart_run
     description: One row per run of the pipeline, with how late it started and what failed.
     columns:

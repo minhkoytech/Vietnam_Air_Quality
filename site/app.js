@@ -284,9 +284,9 @@ function responsive(id, draw) {
     $("forecast-note").textContent =
       `Thử lại trên ${whole.format(total("station_days"))} ngày-trạm cũ: sai trung bình ${whole.format(mean("forecast_error"))} µg/m³, mô hình gốc sai ${whole.format(mean("model_error"))}. ` +
       `Khi báo vượt chuẩn thì đúng ${whole.format((100 * total("warned_and_above")) / total("warned"))}%. ` +
-      (score.station_days >= 30
-        ? `Dự báo thật đã chấm được ${whole.format(score.station_days)} lần, sai trung bình ${whole.format(score.error)} µg/m³. `
-        : `Dự báo thật có thể kém hơn và đang chờ số đo để chấm. `) +
+      (score?.days >= 30
+        ? `Dự báo thật trong ${score.days} ngày đã qua: sai trung bình ${whole.format(score.forecast_error)} µg/m³, mô hình gốc sai ${whole.format(score.model_error)}. `
+        : `Dự báo thật có thể kém hơn và ${score ? `mới chấm được ${score.days} ngày` : "chưa có ngày nào đủ số đo để chấm"}. Kết quả sẽ hiện ở đây khi đủ 30 ngày. `) +
       (left.length ? `Không có dự báo cho ${left.join(" và ")}, vì ở đó cách này chưa hơn việc lấy trung bình 28 ngày gần nhất.` : "");
     $("forecast").hidden = false;
   }

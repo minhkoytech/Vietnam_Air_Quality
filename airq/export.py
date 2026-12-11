@@ -47,10 +47,11 @@ QUERIES = {
                is_useful, warned, above_limit, warned_and_above
         from mart_forecast_check order by city
     """,
-    # How the real forecasts for the first two days did, now that those days are measured.
+    # How the real forecasts did, now that those days are measured.
     "forecast_score": """
-        select count(*) as station_days, round(avg(abs(forecast_pm25 - measured_pm25)), 1) as error
-        from fct_forecast where is_useful and days_ahead <= 1 and measured_pm25 is not null
+        select city, days, station_days, round(forecast_error, 1) as forecast_error,
+               round(model_error, 1) as model_error, round(recent_mean_error, 1) as recent_mean_error
+        from mart_forecast_score where is_useful order by city
     """,
     # Every station that has a trusted day in the newest week.
     "latest": """
