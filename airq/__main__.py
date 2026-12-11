@@ -3,17 +3,14 @@ python -m airq load       only fetch new data (likewise: build, export)"""
 
 import argparse
 import logging
+import sys
 
 from airq.build import build
 from airq.export import TARGET, export
 from airq.load import LOADERS
+from airq.run_log import Run
 
 log = logging.getLogger("airq")
-
-
-def load() -> None:
-    for loader in LOADERS.values():
-        loader()
 
 
 def publish() -> None:
@@ -21,15 +18,29 @@ def publish() -> None:
     log.info("%s: %s station days", TARGET.name, len(data["daily"]["rows"]))
 
 
-STEPS = {"load": load, "build": build, "export": publish}
+def main(chosen: str | None = None) -> int:
+    """Run the chosen step, or all. Returns 1 if anything failed, even when the page could be built."""
+    run = Run()
+    if chosen in (None, "load"):
+        for name, loader in LOADERS.items():
+            run.step(name, loader)
+    # A source that failed still has the files of the last run, so building goes on without it. Wrong data is
+    # stopped by the dbt tests.
+    if chosen in (None, "build"):
+        run.step("build", build)
+    if chosen in (None, "export") and "build" not in run.failed:
+        run.step("export", publish)
+    if run.failed:
+        log.error("failed: %s", ", ".join(run.failed))
+    return 1 if run.failed else 0
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         prog="python -m airq", description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
-    parser.add_argument("step", nargs="?", choices=STEPS, help="run one step instead of all three")
-    chosen = parser.parse_args().step
+    parser.add_argument(
+        "step", nargs="?", choices=("load", "build", "export"), help="run one step instead of all three"
+    )
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-    for name, step in STEPS.items():
-        if chosen in (None, name):
-            step()
+    sys.exit(main(parser.parse_args().step))
