@@ -38,6 +38,10 @@ def load() -> None:
             for city in config.cities():
                 months = open_meteo.load_city(con, source, city, today)
                 log.info("%s %s: wrote %s month(s)", source.name, city.city, len(months))
+        run_at = open_meteo.latest_run()
+        for city in config.cities():
+            saved = open_meteo.load_forecast(con, city, run_at)
+            log.info("forecast %s: run %s %s", city.city, run_at, "saved" if saved else "already saved")
 
 
 def publish() -> None:

@@ -3,13 +3,16 @@
 Air quality is the CAMS global model (45 km grid, 3-hour steps that Open-Meteo interpolates to
 hours). Weather is the ERA5 reanalysis, with a short-range forecast filling the latest days. Both
 revise recent values, so every run loads again from the first day of the month of `today - 10`.
+
+Open-Meteo does not keep old CAMS forecasts, so each model run is also saved here as it was issued.
+That is the only way to find out later how good the forecasts were.
 """
 
 import json
 import os
 import tempfile
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -35,6 +38,8 @@ CAMS = Source(
     ("pm2_5", "pm10"),
     (("domains", "cams_global"),),
 )
+CAMS_STATUS = "https://air-quality-api.open-meteo.com/data/cams_global/static/meta.json"
+FORECAST_DAYS = 5
 WEATHER = Source(
     "weather",
     "https://archive-api.open-meteo.com/v1/archive",
@@ -72,14 +77,13 @@ def build_url(source: Source, city: City, start: date, end: date) -> str:
     )
 
 
-def write_months(con: duckdb.DuckDBPyConnection, source: Source, body: bytes, folder: Path) -> list[str]:
-    """Split one API answer into a Parquet file per month (UTC)."""
+def read_answer(con: duckdb.DuckDBPyConnection, source: Source, body: bytes) -> None:
+    """Put one API answer into the temporary table `answer`, one row per hour."""
     hourly = json.loads(body)["hourly"]
     missing = [name for name in source.variables if name not in hourly]
     if missing:
         raise RuntimeError(f"{source.name}: the answer has no {', '.join(missing)}")
 
-    folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:
         answer = Path(directory) / "hourly.json"
         answer.write_text(json.dumps(hourly))
@@ -93,6 +97,12 @@ def write_months(con: duckdb.DuckDBPyConnection, source: Source, body: bytes, fo
             """,
             {"path": answer.as_posix()},
         )
+
+
+def write_months(con: duckdb.DuckDBPyConnection, source: Source, body: bytes, folder: Path) -> list[str]:
+    """Split one API answer into a Parquet file per month (UTC)."""
+    read_answer(con, source, body)
+    folder.mkdir(parents=True, exist_ok=True)
     months = [
         month
         for (month,) in con.execute(
@@ -121,3 +131,31 @@ def load_city(
     folder = RAW / source.name / f"city={city.city}"
     start = first_day_to_load(folder, today)
     return write_months(con, source, fetch(build_url(source, city, start, today)), folder)
+
+
+def latest_run(fetch=get) -> datetime:
+    """Start time of the newest CAMS run. There are two a day, at 00 and 12 UTC."""
+    return datetime.fromtimestamp(json.loads(fetch(CAMS_STATUS))["last_run_initialisation_time"], UTC)
+
+
+def load_forecast(con: duckdb.DuckDBPyConnection, city: City, run_at: datetime, fetch=get) -> bool:
+    """Save what one CAMS run says about the days ahead. A saved run is never written again."""
+    target = RAW / "cams_forecast" / f"city={city.city}" / f"{run_at:%Y-%m-%dT%H}.parquet"
+    if target.exists():
+        return False
+    start = run_at.date()
+    read_answer(con, CAMS, fetch(build_url(CAMS, city, start, start + timedelta(days=FORECAST_DAYS))))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(".tmp")
+    # Hours before the run started come from older runs, and hours after its end are empty.
+    con.execute(
+        f"""
+        copy (
+            select to_timestamp({run_at.timestamp():.0f}) as run_at, observed_at, pm2_5 from answer
+            where observed_at >= to_timestamp({run_at.timestamp():.0f}) and pm2_5 is not null
+            order by observed_at
+        ) to '{temporary.as_posix()}' (format parquet, compression zstd)
+        """
+    )
+    os.replace(temporary, target)
+    return True

@@ -75,6 +75,29 @@ def test_an_answer_is_split_by_month_and_loading_twice_changes_nothing(tmp_path,
     assert rows.fetchall() == [(1,), (2,), (None,), (4,)]
 
 
+def test_a_forecast_run_is_saved_once_and_without_older_hours(tmp_path, monkeypatch):
+    monkeypatch.setattr(open_meteo, "RAW", tmp_path)
+    run_at = open_meteo.latest_run(lambda url: b'{"last_run_initialisation_time": 1796904000}')
+    assert run_at == datetime(2026, 12, 10, 12, tzinfo=UTC)
+    midnight = datetime(2026, 12, 10, tzinfo=UTC)
+    hours = [int((midnight + timedelta(hours=h)).timestamp()) for h in range(16)]
+    con, asked = duckdb.connect(), []
+
+    def fetch(url):
+        asked.append(url)
+        values = [*range(14), None, None]  # the run ends before the last day asked for
+        return json.dumps({"hourly": {"time": hours, "pm2_5": values, "pm10": values}}).encode()
+
+    hanoi = City("hanoi", 21, 105)
+    assert open_meteo.load_forecast(con, hanoi, run_at, fetch)
+    assert not open_meteo.load_forecast(con, hanoi, run_at, fetch)
+
+    assert len(asked) == 1
+    saved = tmp_path / "cams_forecast" / "city=hanoi" / "2026-12-10T12.parquet"
+    rows = con.execute(f"select epoch(run_at), pm2_5 from '{saved.as_posix()}' order by observed_at")
+    assert rows.fetchall() == [(run_at.timestamp(), 12), (run_at.timestamp(), 13)]
+
+
 def test_an_answer_without_the_asked_variable_is_an_error(tmp_path):
     body = json.dumps({"hourly": {"time": [0], "pm2_5": [1]}}).encode()
     with pytest.raises(RuntimeError, match="pm10"):
