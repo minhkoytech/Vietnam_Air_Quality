@@ -20,7 +20,8 @@ def build(raw: Path = RAW, warehouse: Path = WAREHOUSE, check_freshness: bool = 
         "DBT_LOG_PATH": (warehouse.parent / "dbt" / "logs").as_posix(),
     }
     subprocess.run(
-        [dbt, "build", "--project-dir", transform, "--profiles-dir", transform],
+        # Without a full refresh, a new column in a seed file fails against yesterday's table.
+        [dbt, "build", "--full-refresh", "--project-dir", transform, "--profiles-dir", transform],
         env=os.environ | settings,
         check=True,
     )
