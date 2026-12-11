@@ -11,13 +11,32 @@
 <main>
   <header>
     <h1>Nên ra ngoài lúc mấy giờ?</h1>
-    <p class="lede">Bụi mịn PM2.5 ở Hà Nội và TP.HCM, tính từ số đo của <span id="station-count">các</span> trạm thật từ tháng 9/2022.</p>
+    <p class="lede">Bụi mịn PM2.5 ở Hà Nội và TP.HCM, tính từ số đo của <span id="station-count">các</span> trạm thật từ tháng 9/2022. Bản đồ cả nước vẽ từ dự báo của mô hình.</p>
   </header>
 
   <section>
     <h2 id="hour-title">Giờ nào không khí tốt nhất</h2>
     <p id="hour-text"></p>
     <figure id="hour-chart"></figure>
+  </section>
+
+  <section id="map" hidden>
+    <h2 id="map-title">Bản đồ</h2>
+    <p>Màu là trung bình của cả tỉnh, theo 34 tỉnh thành hiện nay. Chạm vào một tỉnh để xem.</p>
+    <div class="controls">
+      <div id="map-layers" class="choices" role="group" aria-label="Xem theo"></div>
+      <div id="map-days" class="choices" role="group" aria-label="Ngày"></div>
+    </div>
+    <div class="map">
+      <figure id="map-chart"></figure>
+      <div>
+        <p><label for="place">Nơi của bạn</label> <select id="place"></select></p>
+        <div id="place-values"></div>
+        <p class="note">Bảng này là số tại đúng thành phố đã chọn, nên có thể khác trung bình cả tỉnh.</p>
+        <p class="note">Bụi mịn là giá trị gốc của mô hình CAMS, chưa chỉnh theo trạm đo. Mô hình chia ô rộng 45 km, nên các tỉnh nhỏ cạnh nhau thường gần giống nhau. Với Hà Nội, hãy dùng dự báo theo từng trạm ở phần dưới.</p>
+      </div>
+    </div>
+    <div id="map-table"></div>
   </section>
 
   <section id="forecast" hidden>
@@ -64,7 +83,8 @@
       <li>Giá trị báo lỗi, số đứng yên từ 6 giờ trở lên và tháng mà trạm lệch hẳn các trạm xung quanh đều bị loại. Trung bình ngày chỉ tính khi có ít nhất 18 giờ tốt.</li>
       <li>Dự báo lấy giá trị của mô hình CAMS nhân với tỷ lệ giữa số đo của trạm và mô hình trong 28 ngày đã công bố gần nhất.</li>
       <li>Chuẩn Việt Nam là trung bình ngày theo QCVN 05:2023/BTNMT: 50 µg/m³ đến hết năm 2025, 45 µg/m³ từ năm 2026. Mức khuyến nghị của WHO là 15 µg/m³.</li>
-      <li>Mô hình là CAMS global, thời tiết là ERA5, cả hai lấy qua <a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0).</li>
+      <li>Ranh giới tỉnh lấy từ <a href="https://www.geoboundaries.org">geoBoundaries</a> (CC BY 4.0), gộp theo 34 tỉnh thành từ tháng 7/2025 và làm gọn nét. Hoàng Sa và Trường Sa vẽ bằng chấm tròn. Tọa độ các thành phố lấy từ <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0).</li>
+      <li>Mô hình là CAMS global, thời tiết cũ là ERA5, dự báo thời tiết là mô hình tốt nhất cho từng nơi, tất cả lấy qua <a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0).</li>
       <li id="updated"></li>
     </ul>
   </footer>

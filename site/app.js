@@ -10,7 +10,7 @@ const date = (iso) => iso.split("-").reverse().map(Number).join("/");
 const month = (iso) => `${Number(iso.slice(5, 7))}/${iso.slice(0, 4)}`;
 const CITY = {};
 
-const raw = await (await fetch("data.json")).json();
+const [raw, outline] = await Promise.all(["data.json", "vietnam.json"].map(async (file) => (await fetch(file)).json()));
 const data = Object.fromEntries(
   Object.entries(raw).filter(([, v]) => v.columns).map(([name, { columns, rows }]) => [
     name,
@@ -140,6 +140,106 @@ function responsive(id, draw) {
       table(["Giờ", ...series.map((s) => CITY[s.city])], series[0].points.map((p, i) => [`${p.hour_of_day}h`, ...series.map((s) => signed(s.points[i].percent))])),
     ];
   });
+}
+
+// ---------- map ----------
+
+{
+  const LAYERS = {
+    pm25: { name: "Bụi mịn", unit: "µg/m³", ramp: "q", steps: [15, 30, 45, 75], top: "cao nhất ở" },
+    temperature: { name: "Nhiệt độ", unit: "°C", ramp: "t", steps: [15, 20, 25, 30], top: "nóng nhất ở" },
+    rain: { name: "Mưa", unit: "mm", ramp: "q", steps: [1, 5, 15, 50], top: "nhiều nhất ở" },
+    wind: { name: "Gió", unit: "m/s", ramp: "q", steps: [1, 2, 4, 7], top: "mạnh nhất ở" },
+  };
+  const KEYS = Object.keys(LAYERS);
+  // Where a label goes, so that it lands on the sea or outside the country.
+  const LABELS = { "Hà Nội": "end", "Hải Phòng": "start", "Vinh": "start", "Đà Nẵng": "start", "Quy Nhơn": "start", "Buôn Ma Thuột": "end", "Nha Trang": "start", "TP.HCM": "end", "Cần Thơ": "end", "Hoàng Sa": "middle", "Trường Sa": "middle" };
+  const WEST = 101.9, EAST = 113.1, SOUTH = 8.1, NORTH = 23.6, NARROW = Math.cos((16 * Math.PI) / 180);
+  const days = comingDays(data.province_days);
+  const byDay = (rows, id) => new Map(rows.map((row) => [`${row[id]}|${row.day}`, row]));
+  const placeDay = byDay(data.place_days, "point_id"), provinceDay = byDay(data.province_days, "province_id");
+  const province = Object.fromEntries(data.provinces.map((p) => [p.province_id, p]));
+  const tell = (layer, value) => `${whole.format(value)} ${LAYERS[layer].unit}`.replace(" °", "°");
+  const describe = (heading, values) => `${heading}\n${KEYS.map((key) => `${LAYERS[key].name} ${tell(key, values[key])}`).join("\n")}`;
+
+  if (days.length) {
+    const state = { layer: "pm25", day: days[0], place: data.places.find((p) => p.place === "Hà Nội"), width: 0 };
+    const select = $("place");
+    const full = (p) => (province[p.province_id].province === p.place ? p.place : `${p.place} (${province[p.province_id].province})`);
+    select.append(...[...data.places].sort((a, b) => a.place.localeCompare(b.place, "vi")).map((p) => el("option", { value: p.point_id }, full(p))));
+    select.addEventListener("change", () => update({ place: data.places.find((p) => p.point_id === Number(select.value)) }));
+    const choose = (id, options, key) => $(id).append(...options.map(([value, text]) => {
+      const button = el("button", { type: "button", "data-value": value }, text);
+      button.addEventListener("click", () => update({ [key]: value }));
+      return button;
+    }));
+    choose("map-layers", KEYS.map((key) => [key, LAYERS[key].name]), "layer");
+    choose("map-days", days.map((day) => [day, capital(named(day))]), "day");
+
+    const draw = () => {
+      const layer = LAYERS[state.layer], W = state.width, scale = W / ((EAST - WEST) * NARROW), H = Math.round((NORTH - SOUTH) * scale);
+      const x = (lon) => (lon - WEST) * NARROW * scale, y = (lat) => (NORTH - lat) * scale;
+      const color = (v) => `var(--${layer.ramp}${layer.steps.filter((top) => v > top).length + 1})`;
+      const chart = svg(W, H, `Bản đồ ${layer.name.toLowerCase()} theo tỉnh ở Việt Nam, ${named(state.day)}`);
+      // Drawn after all provinces, because its neighbours would cover a border on the province itself.
+      const mark = el("path", { class: "mark", visibility: "hidden" });
+      const land = el("g");
+      land.addEventListener("pointerleave", () => mark.setAttribute("visibility", "hidden"));
+      for (const { province_id, rings } of outline) {
+        const { province: name, merged_from } = province[province_id], values = provinceDay.get(`${province_id}|${state.day}`);
+        const d = rings.map((ring) => `M${ring.map(([lon, lat]) => `${x(lon).toFixed(1)},${y(lat).toFixed(1)}`).join("L")}Z`).join("");
+        const shape = el("path", { d, fill: color(values[state.layer]), "data-tip": describe(name + (merged_from ? `\ngồm ${merged_from} cũ` : ""), values) });
+        shape.addEventListener("pointerenter", () => { mark.setAttribute("d", d); mark.setAttribute("visibility", "visible"); });
+        shape.addEventListener("click", (event) => {
+          const box = chart.getBoundingClientRect(), px = ((event.clientX - box.left) / box.width) * W, py = ((event.clientY - box.top) / box.height) * H;
+          const away = (p) => Math.hypot(x(p.longitude) - px, y(p.latitude) - py);
+          update({ place: data.places.filter((p) => p.province_id === province_id).reduce((a, b) => (away(b) < away(a) ? b : a)) });
+        });
+        land.append(shape);
+      }
+      chart.append(land, mark);
+      for (const p of data.places.filter((p) => p.place in LABELS)) {
+        const side = LABELS[p.place], px = x(p.longitude), py = y(p.latitude), island = side === "middle";
+        if (island) {
+          const values = placeDay.get(`${p.point_id}|${state.day}`);
+          const dot = el("circle", { cx: px, cy: py, r: 6, fill: color(values[state.layer]), stroke: "var(--ink-2)", "stroke-width": 0.8, "data-tip": describe(full(p), values) });
+          dot.addEventListener("click", () => update({ place: p }));
+          chart.append(dot);
+        } else chart.append(el("circle", { cx: px, cy: py, r: 2.5, fill: "var(--ink)", stroke: "var(--surface)", "pointer-events": "none" }));
+        const gap = p === state.place ? 13 : 7; // the chosen place has a ring around it
+        chart.append(el("text", { x: px + (side === "start" ? gap : side === "end" ? -gap : 0), y: py + (island ? -3 - gap : 4), "text-anchor": side }, p.place));
+      }
+      chart.append(el("circle", { cx: x(state.place.longitude), cy: y(state.place.latitude), r: 9, fill: "none", stroke: "var(--ink)", "stroke-width": 2, "pointer-events": "none" }));
+
+      const key = layer.steps.map((top, i) => (i ? `${layer.steps[i - 1]} đến ${top}` : `đến ${top}`)).concat(`trên ${layer.steps.at(-1)}`);
+      $("map-chart").replaceChildren(legend(key.map((text, i) => [`var(--${layer.ramp}${i + 1})`, (i ? text : `${text} ${layer.unit}`).replace(" °", "°")])), chart);
+    };
+
+    const update = (change) => {
+      Object.assign(state, change);
+      const { layer, day, place } = state;
+      for (const button of $("map").querySelectorAll(".choices button")) button.setAttribute("aria-pressed", [layer, day].includes(button.dataset.value));
+      select.value = place.point_id;
+      const ranked = data.province_days.filter((row) => row.day === day).sort((a, b) => b[layer] - a[layer]);
+      $("map-title").textContent = `${LAYERS[layer].name} ${named(day)}: ${LAYERS[layer].top} ${province[ranked[0].province_id].province}, ${tell(layer, ranked[0][layer])}`;
+      $("place-values").replaceChildren(el("table", {},
+        el("thead", {}, el("tr", {}, el("th", {}, place.place), ...days.map((d) => el("th", {}, capital(named(d)))))),
+        el("tbody", {}, ...Object.entries({ pm25: "Bụi mịn", temperature: "Nhiệt độ cao nhất", rain: "Mưa cả ngày", wind: "Gió trung bình" })
+          .map(([key, name]) => el("tr", {}, el("td", {}, name), ...days.map((d) => el("td", {}, tell(key, placeDay.get(`${place.point_id}|${d}`)[key]))))))));
+      const open = $("map-table").querySelector("details")?.open ?? false;
+      $("map-table").replaceChildren(table(["Tỉnh thành", "Bụi mịn (µg/m³)", "Nhiệt độ cao nhất (°C)", "Mưa (mm)", "Gió (m/s)"],
+        ranked.map((row) => [province[row.province_id].province, ...KEYS.map((key) => number.format(row[key]))])));
+      $("map-table").querySelector("details").open = open;
+      if (state.width) draw();
+    };
+
+    $("map").hidden = false;
+    update({});
+    new ResizeObserver(() => {
+      const width = Math.min(480, Math.floor($("map-chart").clientWidth));
+      if (width && width !== state.width) { state.width = width; draw(); }
+    }).observe($("map-chart"));
+  }
 }
 
 // ---------- forecast ----------
