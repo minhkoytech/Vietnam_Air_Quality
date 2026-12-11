@@ -42,6 +42,10 @@ def load() -> None:
         for city in config.cities():
             saved = open_meteo.load_forecast(con, city, run_at)
             log.info("forecast %s: run %s %s", city.city, run_at, "saved" if saved else "already saved")
+        points = config.map_points()
+        for source in (open_meteo.CAMS, open_meteo.WEATHER_FORECAST):
+            open_meteo.load_map(con, source, points, today)
+            log.info("map: %s for %s points", source.name, len(points))
 
 
 def publish() -> None:

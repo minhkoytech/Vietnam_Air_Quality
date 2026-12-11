@@ -8,7 +8,7 @@ import duckdb
 import pytest
 
 from airq import open_meteo, openaq
-from airq.config import ROOT, SEEDS, City, map_points
+from airq.config import ROOT, SEEDS, City, MapPoint, map_points
 
 PAGE = """<?xml version="1.0"?>
 <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{items}{token}</ListBucketResult>"""
@@ -97,6 +97,50 @@ def test_a_forecast_run_is_saved_once_and_without_older_hours(tmp_path, monkeypa
     saved = tmp_path / "cams_forecast" / "city=hanoi" / "2026-12-10T12.parquet"
     rows = con.execute(f"select epoch(run_at), pm2_5 from '{saved.as_posix()}' order by observed_at")
     assert rows.fetchall() == [(run_at.timestamp(), 12), (run_at.timestamp(), 13)]
+
+
+def test_the_map_keeps_each_value_with_its_own_point(tmp_path, monkeypatch):
+    monkeypatch.setattr(open_meteo, "RAW", tmp_path)
+    points = [MapPoint(7, 21.0, 105.8), MapPoint(3, 10.8, 106.7)]  # not in the order of their ids
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        return json.dumps(
+            [{"hourly": {"time": [0, 3600], "pm2_5": [v, v + 1], "pm10": [0, 0]}} for v in (70, 30)]
+        ).encode()
+
+    con = duckdb.connect()
+    for _ in range(2):  # the second run replaces the first
+        open_meteo.load_map(con, open_meteo.CAMS, points, date(2026, 12, 11), fetch)
+
+    assert "latitude=21.0,10.8&longitude=105.8,106.7" in asked[0]
+    assert "start_date=2026-12-10&end_date=2026-12-14" in asked[0]
+    rows = con.execute(f"select point_id, pm2_5 from '{tmp_path.as_posix()}/map/cams.parquet'").fetchall()
+    assert sorted(rows) == [(3, 30), (3, 31), (7, 70), (7, 71)]
+
+
+def test_weather_is_asked_for_the_height_of_a_town_but_not_of_a_cell(tmp_path, monkeypatch):
+    monkeypatch.setattr(open_meteo, "RAW", tmp_path)
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        hourly = {"time": [0], "temperature_2m": [1], "precipitation": [1], "wind_speed_10m": [1]}
+        return json.dumps([{"hourly": hourly}] * 2).encode()
+
+    points = [MapPoint(37, 11.9, 108.4, 1500), MapPoint(68, 12.0, 108.4)]
+    open_meteo.load_map(duckdb.connect(), open_meteo.WEATHER_FORECAST, points, date(2026, 12, 11), fetch)
+    assert asked[0].endswith("&elevation=1500,nan")
+
+
+def test_a_map_answer_with_a_place_missing_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(open_meteo, "RAW", tmp_path)
+    body = json.dumps({"hourly": {"time": [0], "pm2_5": [1], "pm10": [1]}}).encode()
+    points = [MapPoint(1, 21.0, 105.8), MapPoint(2, 10.8, 106.7)]
+    with pytest.raises(RuntimeError, match="asked for 2 map points, got 1"):
+        open_meteo.load_map(duckdb.connect(), open_meteo.CAMS, points, date(2026, 12, 11), lambda url: body)
+    assert not (tmp_path / "map").exists()
 
 
 def test_every_province_is_drawn_and_has_a_place():

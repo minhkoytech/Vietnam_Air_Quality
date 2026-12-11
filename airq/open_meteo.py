@@ -6,6 +6,9 @@ revise recent values, so every run loads again from the first day of the month o
 
 Open-Meteo does not keep old CAMS forecasts, so each model run is also saved here as it was issued.
 That is the only way to find out later how good the forecasts were.
+
+The map of Vietnam needs the next days for some 300 points. Only the newest values matter there, so each
+run replaces them.
 """
 
 import json
@@ -19,7 +22,7 @@ from urllib.parse import urlencode
 
 import duckdb
 
-from airq.config import FIRST_DAY, RAW, City
+from airq.config import FIRST_DAY, RAW, City, MapPoint
 from airq.web import get
 
 REVISED_DAYS = 10
@@ -54,6 +57,13 @@ WEATHER = Source(
     ),
     (("wind_speed_unit", "ms"),),
 )
+WEATHER_FORECAST = Source(
+    "weather_forecast",
+    "https://api.open-meteo.com/v1/forecast",
+    ("temperature_2m", "precipitation", "wind_speed_10m"),
+    (("wind_speed_unit", "ms"),),
+)
+MAP_DAYS = 3
 
 
 def first_day_to_load(folder: Path, today: date) -> date:
@@ -63,7 +73,7 @@ def first_day_to_load(folder: Path, today: date) -> date:
     return max(FIRST_DAY, (today - timedelta(days=REVISED_DAYS)).replace(day=1))
 
 
-def build_url(source: Source, places: Sequence[City], start: date, end: date) -> str:
+def build_url(source: Source, places: Sequence[City | MapPoint], start: date, end: date) -> str:
     return f"{source.url}?" + urlencode(
         {
             "latitude": ",".join(str(place.latitude) for place in places),
@@ -166,3 +176,33 @@ def load_forecast(con: duckdb.DuckDBPyConnection, city: City, run_at: datetime, 
     )
     os.replace(temporary, target)
     return True
+
+
+def load_map(
+    con: duckdb.DuckDBPyConnection, source: Source, points: Sequence[MapPoint], today: date, fetch=get
+) -> None:
+    """Replace the values the map shows. Starts a day early, so today is whole in Vietnam too."""
+    start, end = today - timedelta(days=1), today + timedelta(days=MAP_DAYS)
+    url = build_url(source, points, start, end)
+    if source is WEATHER_FORECAST:
+        # "nan" asks for the mean height of the model's own cell instead of the height of the point.
+        heights = ["nan" if point.elevation_m is None else str(point.elevation_m) for point in points]
+        url += "&elevation=" + ",".join(heights)
+    read_answer(con, source, fetch(url))
+    answered = con.execute("select count(distinct position) from answer").fetchone()[0]
+    if answered != len(points):
+        raise RuntimeError(f"{source.name}: asked for {len(points)} map points, got {answered}")
+
+    target = RAW / "map" / f"{source.name}.parquet"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(".tmp")
+    con.execute(
+        f"""
+        copy (
+            select ($ids::integer[])[position + 1] as point_id, * exclude (position) from answer
+            order by position, observed_at
+        ) to '{temporary.as_posix()}' (format parquet, compression zstd)
+        """,
+        {"ids": [point.point_id for point in points]},
+    )
+    os.replace(temporary, target)
