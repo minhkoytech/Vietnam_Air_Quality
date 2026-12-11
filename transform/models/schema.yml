@@ -115,3 +115,12 @@ models:
       - name: point_id
         data_tests:
           - relationships: {arguments: {to: ref('map_points'), field: point_id}}
+
+  - name: mart_map_province
+    description: The same for the 34 provinces, as a mean over their area.
+    data_tests:
+      - unique_rows: {arguments: {columns: [province_id, day]}}
+    columns:
+      - name: province_id
+        data_tests:
+          - relationships: {arguments: {to: ref('provinces'), field: province_id}}

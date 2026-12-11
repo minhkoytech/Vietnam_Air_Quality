@@ -193,6 +193,16 @@ def test_the_map_shows_only_whole_days(con):
     ]
 
 
+def test_a_province_counts_each_cell_by_its_area(con):
+    share = "select share from province_cells where province_id = 4 and point_id ="
+    small, large = one(con, f"{share} 68")[0], one(con, f"{share} 69")[0]
+    expected = (small * 680.5 + large * 690.5) / (small + large)
+    assert small < large
+    assert one(con, "select model_pm25 from mart_map_province where province_id = 4")[0] == pytest.approx(
+        expected
+    )
+
+
 def test_the_export_holds_every_trusted_day(con, warehouse, tmp_path):
     data = export(warehouse, tmp_path / "data.json")
     assert len(data["daily"]["rows"]) == one(con, "select count(*) from fct_air_daily")[0]

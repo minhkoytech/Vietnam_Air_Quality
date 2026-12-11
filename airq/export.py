@@ -17,6 +17,22 @@ QUERIES = {
                rejected_months
         from dim_station order by city, station_name
     """,
+    "provinces": "select province_id, province, merged_from from provinces order by 1",
+    "province_days": """
+        select province_id, day, round(model_pm25, 1) as pm25, round(temperature_max_c, 1) as temperature,
+               round(rain_mm, 1) as rain, round(wind_ms, 1) as wind
+        from mart_map_province order by day, province_id
+    """,
+    "places": """
+        select point_id, place, province_id, latitude, longitude
+        from map_points where place is not null order by 1
+    """,
+    "place_days": """
+        select point_id, day, round(model_pm25, 1) as pm25, round(temperature_max_c, 1) as temperature,
+               round(rain_mm, 1) as rain, round(wind_ms, 1) as wind
+        from mart_map where point_id in (select point_id from map_points where place is not null)
+        order by day, point_id
+    """,
     # The newest forecast, only for cities where it beats the station's recent mean.
     "forecast": """
         select station_id, day, round(forecast_pm25, 1) as pm25, round(low_pm25, 1) as low,
