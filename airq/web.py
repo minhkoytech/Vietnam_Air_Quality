@@ -7,6 +7,14 @@ import urllib.request
 RETRY_STATUS = {429, 500, 502, 503, 504}
 
 
+class StatusError(RuntimeError):
+    """The server answered, with an error status that retrying will not change."""
+
+    def __init__(self, url: str, status: int, detail: str) -> None:
+        super().__init__(f"GET {url} failed: {status} {detail}")
+        self.status = status
+
+
 def get(url: str, attempts: int = 6, wait: float = 2.0) -> bytes:
     """Return the body of `url`. Retry what may pass on its own, fail at once on the rest.
 
@@ -19,7 +27,7 @@ def get(url: str, attempts: int = 6, wait: float = 2.0) -> bytes:
         except urllib.error.HTTPError as error:
             if error.code not in RETRY_STATUS or attempt == attempts:
                 detail = error.read()[:300].decode("utf-8", "replace")
-                raise RuntimeError(f"GET {url} failed: {error.code} {detail}") from error
+                raise StatusError(url, error.code, detail) from error
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             if attempt == attempts:
                 raise RuntimeError(f"GET {url} failed: {error}") from error
