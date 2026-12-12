@@ -42,11 +42,22 @@ A ridge regression on the same inputs was slightly better in a separate trial: 1
 Hanoi. In Ho Chi Minh City it did beat the plain mean, 6.3 against 7.0, but caught only 5% of the days
 above the limit. One multiplication stays, because it fits in SQL and can be explained in a sentence.
 
-**These scores are a little too good.** Open-Meteo does not keep old CAMS forecasts, so the trial uses
-the last values issued for each day. Since 11 December 2026 every model run is saved when it comes
-out, and `fct_forecast` compares it with the readings four days later. `mart_forecast_score` counts each
-station day once, with the newest forecast from the day before, next to the raw model and the station's
-mean on the same days. The page shows that score once 30 days are measured.
+**The trial was checked against real forecasts.** It uses the last model values issued for each day,
+which could have made it look better than it is. Open-Meteo keeps almost every CAMS run since 2 April
+2026 in its [archive of single runs](https://open-meteo.com/en/docs/single-runs-api), so `fct_forecast`
+holds every forecast as it was really made. `mart_forecast_score` counts each station day once, with the
+newest forecast from the day before. On the same days, from 3 April to 7 December 2026:
+
+| Average error, µg/m³ | Hanoi | Ho Chi Minh City |
+|---|---|---|
+| CAMS model, as issued | 17.2 | 10.3 |
+| The station's mean over the last 28 days | 13.5 | **6.2** |
+| This forecast, as issued | **8.5** | 7.7 |
+| The trial above, on the same days | 8.6 | 7.6 |
+
+The trial did not flatter the forecast. Real warnings in Hanoi were right 73% of the time, and 84% of the
+days fell inside the range the page shows for 8 days out of 10. The forecast is weakest in December so
+far, at 20 on 19 station days, which is too few to say more.
 
 ## The map
 
@@ -91,17 +102,17 @@ archive is still counted at the end.
 
 ## When something fails
 
-The first scheduled run started **14 hours and 45 minutes late**. That matters more than it sounds: CAMS
-replaces its forecast every 12 hours, and a forecast that was not saved in time is gone. So the daily job
-is built for late runs and for sources that are down.
+GitHub's schedule cannot be relied on. The first scheduled run started **14 hours and 45 minutes late**,
+and the next three, on 11 and 12 December 2026, never started at all. So the daily job is built for runs
+that are late or missing, and for sources that are down.
 
 | What goes wrong | What happens |
 |---|---|
-| A run starts late | Each of the two daily CAMS forecasts has two scheduled runs that can catch it. Every run records how late it was, and the page shows the worst of the last 30 days |
+| A run starts late, or not at all | The next run fills in the CAMS runs it missed from Open-Meteo's archive, so no forecast is lost. Every run records how late it was, and the page shows the worst of the last 30 days |
 | One source is down | The others are still loaded and saved, and the page is built with the last good files of that source. The job turns red |
-| A dbt test fails | What was loaded is saved, so no forecast is lost, but the page stays as it was. The job turns red |
+| A dbt test fails | What was loaded is saved, but the page stays as it was. The job turns red |
 | A source goes quiet without an error | `mart_source` compares its age with [`sources.csv`](transform/seeds/sources.csv). The page marks it as late and the job turns red |
-| The saved data cannot be fetched | The job stops at once. Starting from nothing would overwrite the old forecasts, and they cannot be loaded again |
+| The saved data cannot be fetched | The job stops at once. Starting from nothing would overwrite the saved forecasts, and the archive may not keep them for ever |
 | The whole job stops running | The page compares its own age with the reader's clock and says so after 36 hours |
 
 Every step of every run is one line in `run_log.jsonl`, which dbt turns into `mart_run`.
@@ -123,7 +134,7 @@ flowchart LR
 | Raw files keep the error codes | Cleaning rules can change without downloading again, and what was rejected can be counted |
 | A month is the unit of loading | A failed or repeated run overwrites whole files, so it can never duplicate a reading |
 | Each hour is compared with the mean of its own station and day | A station closing, or one bad week, cannot tilt the result |
-| Each forecast run is saved once and never rewritten | It is the only way to score a forecast honestly later |
+| Each forecast run is saved once and never rewritten | A forecast can only be scored honestly with what it said at the time. The archive fills the gaps, and the copy here stays if the archive drops old runs |
 | The loaded data lives on a `data` branch with a single commit | The scheduled job needs a memory, and the repository must not grow every day |
 | The map asks for all 321 points in one request | Two requests a run instead of 642, and the answer is refused if one point is missing |
 | The job is scheduled four times a day | Scheduled runs on GitHub can be hours late. Running again is harmless, because loading is repeatable |
