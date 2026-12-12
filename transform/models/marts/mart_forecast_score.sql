@@ -11,6 +11,7 @@ select
     city,
     any_value(is_useful) as is_useful,
     count(distinct day) as days,
+    min(day) as first_day,
     count(*) as station_days,
     avg(abs(forecast_pm25 - measured_pm25)) as forecast_error,
     avg(abs(model_pm25 - measured_pm25)) as model_error,

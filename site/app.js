@@ -281,12 +281,14 @@ function responsive(id, draw) {
 
     const score = data.forecast_score[0];
     const left = data.forecast_check.filter((c) => !c.is_useful).map((c) => CITY[c.city]);
+    // Real forecasts, as they were issued, once there are enough of them. Before that, the trial on past days.
     $("forecast-note").textContent =
-      `Thử lại trên ${whole.format(total("station_days"))} ngày-trạm cũ: sai trung bình ${whole.format(mean("forecast_error"))} µg/m³, mô hình gốc sai ${whole.format(mean("model_error"))}. ` +
-      `Khi báo vượt chuẩn thì đúng ${whole.format((100 * total("warned_and_above")) / total("warned"))}%. ` +
       (score?.days >= 30
-        ? `Dự báo thật trong ${score.days} ngày đã qua: sai trung bình ${whole.format(score.forecast_error)} µg/m³, mô hình gốc sai ${whole.format(score.model_error)}. `
-        : `Dự báo thật có thể kém hơn và ${score ? `mới chấm được ${score.days} ngày` : "chưa có ngày nào đủ số đo để chấm"}. Kết quả sẽ hiện ở đây khi đủ 30 ngày. `) +
+        ? `Chấm trên dự báo thật từ ngày ${date(score.first_day)} (${score.days} ngày): sai trung bình ${whole.format(score.forecast_error)} µg/m³, ` +
+          `mô hình gốc sai ${whole.format(score.model_error)}, lấy trung bình 28 ngày gần nhất sai ${whole.format(score.recent_mean_error)}. ` +
+          `Khi báo vượt chuẩn thì đúng ${whole.format((100 * score.warned_and_above) / score.warned)}%. `
+        : `Thử lại trên ${whole.format(total("station_days"))} ngày-trạm cũ: sai trung bình ${whole.format(mean("forecast_error"))} µg/m³, mô hình gốc sai ${whole.format(mean("model_error"))}. ` +
+          `Khi báo vượt chuẩn thì đúng ${whole.format((100 * total("warned_and_above")) / total("warned"))}%. `) +
       (left.length ? `Không có dự báo cho ${left.join(" và ")}, vì ở đó cách này chưa hơn việc lấy trung bình 28 ngày gần nhất.` : "");
     $("forecast").hidden = false;
   }

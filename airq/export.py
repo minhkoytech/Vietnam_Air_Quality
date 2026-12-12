@@ -49,8 +49,9 @@ QUERIES = {
     """,
     # How the real forecasts did, now that those days are measured.
     "forecast_score": """
-        select city, days, station_days, round(forecast_error, 1) as forecast_error,
-               round(model_error, 1) as model_error, round(recent_mean_error, 1) as recent_mean_error
+        select city, days, first_day, station_days, round(forecast_error, 1) as forecast_error,
+               round(model_error, 1) as model_error, round(recent_mean_error, 1) as recent_mean_error,
+               warned, warned_and_above
         from mart_forecast_score where is_useful order by city
     """,
     # Every station that has a trusted day in the newest week.
