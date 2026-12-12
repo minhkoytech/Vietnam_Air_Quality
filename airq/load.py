@@ -48,13 +48,13 @@ def load_stations() -> int:
 
 
 def load_forecast() -> int:
-    run_at, files = open_meteo.latest_run(), 0
+    cities = config.cities()
     with connect() as con:
-        for city in config.cities():
-            saved = open_meteo.load_forecast(con, city, run_at)
-            files += saved
-            log.info("forecast %s: run %s %s", city.city, run_at, "saved" if saved else "already saved")
-    return files
+        saved, missing = open_meteo.load_forecasts(con, cities, open_meteo.latest_run())
+    log.info("forecast: saved %s run(s): %s", len(saved), ", ".join(f"{run:%Y-%m-%dT%H}" for run in saved))
+    if missing:
+        log.info("forecast: not in the archive: %s", ", ".join(f"{run:%Y-%m-%dT%H}" for run in missing))
+    return len(saved) * len(cities)
 
 
 def load_cities(source: open_meteo.Source) -> int:
@@ -77,7 +77,7 @@ def load_map() -> int:
     return len(sources)
 
 
-# The forecast comes first, because it is the only one that cannot be loaded again later.
+# The forecast comes first: until Open-Meteo archives the newest run, it can only be loaded now.
 LOADERS = {
     "forecast": load_forecast,
     "stations": load_stations,

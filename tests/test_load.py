@@ -9,6 +9,7 @@ import pytest
 
 from airq import open_meteo, openaq
 from airq.config import ROOT, SEEDS, City, MapPoint, map_points
+from airq.web import StatusError
 
 PAGE = """<?xml version="1.0"?>
 <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{items}{token}</ListBucketResult>"""
@@ -76,27 +77,51 @@ def test_an_answer_is_split_by_month_and_loading_twice_changes_nothing(tmp_path,
     assert rows.fetchall() == [(1,), (2,), (None,), (4,)]
 
 
-def test_a_forecast_run_is_saved_once_and_without_older_hours(tmp_path, monkeypatch):
+def test_missing_forecast_runs_are_filled_in_and_saved_once(tmp_path, monkeypatch):
     monkeypatch.setattr(open_meteo, "RAW", tmp_path)
-    run_at = open_meteo.latest_run(lambda url: b'{"last_run_initialisation_time": 1796904000}')
-    assert run_at == datetime(2026, 12, 10, 12, tzinfo=UTC)
-    midnight = datetime(2026, 12, 10, tzinfo=UTC)
-    hours = [int((midnight + timedelta(hours=h)).timestamp()) for h in range(16)]
-    con, asked = duckdb.connect(), []
+    newest = open_meteo.latest_run(lambda url: b'{"last_run_initialisation_time": 1796904000}')
+    assert newest == datetime(2026, 12, 10, 12, tzinfo=UTC)
+    monkeypatch.setattr(open_meteo, "FIRST_RUN", datetime(2026, 12, 9, tzinfo=UTC))
+    cities = [City("hanoi", 21, 105), City("hcmc", 10.8, 106.7)]
+    asked = []
 
     def fetch(url):
         asked.append(url)
-        values = [*range(14), None, None]  # the run ends before the last day asked for
-        return json.dumps({"hourly": {"time": hours, "pm2_5": values, "pm10": values}}).encode()
+        if "run=2026-12-10T00:00" in url:
+            raise StatusError(url, 400, "The requested model run is not available")
+        if "run=2026-12-09T00:00" in url:  # in the archive, but empty
+            hours = [int(datetime(2026, 12, 9, h, tzinfo=UTC).timestamp()) for h in range(3)]
+            return json.dumps(
+                [{"hourly": {"time": hours, "pm2_5": [None] * 3, "pm10": [None] * 3}}] * 2
+            ).encode()
+        run_at = datetime(2026, 12, 9, 12, tzinfo=UTC) if "single-runs" in url else newest
+        midnight = run_at.replace(hour=0)
+        hours = [int((midnight + timedelta(hours=h)).timestamp()) for h in range(16)]
+        values = [*range(14), None, None]  # the run ends before the last hours asked for
+        place = {"hourly": {"time": hours, "pm2_5": values, "pm10": values}}
+        return json.dumps(
+            [place, {"hourly": {**place["hourly"], "pm2_5": [v and v + 100 for v in values]}}]
+        ).encode()
 
-    hanoi = City("hanoi", 21, 105)
-    assert open_meteo.load_forecast(con, hanoi, run_at, fetch)
-    assert not open_meteo.load_forecast(con, hanoi, run_at, fetch)
+    con = duckdb.connect()
+    saved, missing = open_meteo.load_forecasts(con, cities, newest, fetch)
+    assert saved == [datetime(2026, 12, 9, 12, tzinfo=UTC), newest]
+    assert missing == [datetime(2026, 12, 9, tzinfo=UTC), datetime(2026, 12, 10, tzinfo=UTC)]
+    assert "single-runs-api" in asked[0] and "air-quality-api" in asked[3]
 
-    assert len(asked) == 1
-    saved = tmp_path / "cams_forecast" / "city=hanoi" / "2026-12-10T12.parquet"
-    rows = con.execute(f"select epoch(run_at), pm2_5 from '{saved.as_posix()}' order by observed_at")
-    assert rows.fetchall() == [(run_at.timestamp(), 12), (run_at.timestamp(), 13)]
+    # The next run asks only for the runs the archive did not have.
+    assert open_meteo.load_forecasts(con, cities, newest, fetch) == ([], missing)
+    assert len(asked) == 6
+
+    files = sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.parquet"))
+    assert files == [
+        f"cams_forecast/city={city}/{run}.parquet"
+        for city in ("hanoi", "hcmc")
+        for run in ("2026-12-09T12", "2026-12-10T12")
+    ]
+    hcmc = tmp_path / "cams_forecast" / "city=hcmc" / "2026-12-10T12.parquet"
+    rows = con.execute(f"select epoch(run_at), pm2_5 from '{hcmc.as_posix()}'")
+    assert rows.fetchall() == [(newest.timestamp(), 112), (newest.timestamp(), 113)]
 
 
 def test_the_map_keeps_each_value_with_its_own_point(tmp_path, monkeypatch):

@@ -4,8 +4,10 @@ Air quality is the CAMS global model (45 km grid, 3-hour steps that Open-Meteo i
 hours). Weather is the ERA5 reanalysis, with a short-range forecast filling the latest days. Both
 revise recent values, so every run loads again from the first day of the month of `today - 10`.
 
-Open-Meteo does not keep old CAMS forecasts, so each model run is also saved here as it was issued.
-That is the only way to find out later how good the forecasts were.
+Each CAMS run is also saved as it was issued, to find out later how good the forecasts were. The newest run
+comes from the air quality API, older ones from Open-Meteo's archive of single runs, which starts on
+2 April 2026. A run that a late or failed job missed is filled in from there. Saved runs are never asked for
+again, so they stay even if the archive drops them.
 
 The map of Vietnam needs the next days for some 300 points. Only the newest values matter there, so each
 run replaces them.
@@ -23,7 +25,7 @@ from urllib.parse import urlencode
 import duckdb
 
 from airq.config import FIRST_DAY, RAW, City, MapPoint
-from airq.web import get
+from airq.web import StatusError, get
 
 REVISED_DAYS = 10
 
@@ -44,6 +46,8 @@ CAMS = Source(
 )
 CAMS_STATUS = "https://air-quality-api.open-meteo.com/data/cams_global/static/meta.json"
 FORECAST_DAYS = 5
+SINGLE_RUNS = "https://single-runs-api.open-meteo.com/v1/forecast"
+FIRST_RUN = datetime(2026, 4, 2, tzinfo=UTC)  # "Most models are archived from 2nd of April 2026"
 WEATHER = Source(
     "weather",
     "https://archive-api.open-meteo.com/v1/archive",
@@ -155,26 +159,78 @@ def latest_run(fetch=get) -> datetime:
     return datetime.fromtimestamp(json.loads(fetch(CAMS_STATUS))["last_run_initialisation_time"], UTC)
 
 
-def load_forecast(con: duckdb.DuckDBPyConnection, city: City, run_at: datetime, fetch=get) -> bool:
-    """Save what one CAMS run says about the days ahead. A saved run is never written again."""
-    target = RAW / "cams_forecast" / f"city={city.city}" / f"{run_at:%Y-%m-%dT%H}.parquet"
-    if target.exists():
-        return False
-    start = run_at.date()
-    read_answer(con, CAMS, fetch(build_url(CAMS, [city], start, start + timedelta(days=FORECAST_DAYS))))
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_suffix(".tmp")
-    # Hours before the run started come from older runs, and hours after its end are empty.
-    con.execute(
-        f"""
-        copy (
-            select to_timestamp({run_at.timestamp():.0f}) as run_at, observed_at, pm2_5 from answer
-            where observed_at >= to_timestamp({run_at.timestamp():.0f}) and pm2_5 is not null
-            order by observed_at
-        ) to '{temporary.as_posix()}' (format parquet, compression zstd)
-        """
+def forecast_file(city: City, run_at: datetime) -> Path:
+    return RAW / "cams_forecast" / f"city={city.city}" / f"{run_at:%Y-%m-%dT%H}.parquet"
+
+
+def single_run_url(cities: Sequence[City], run_at: datetime) -> str:
+    return f"{SINGLE_RUNS}?" + urlencode(
+        {
+            "latitude": ",".join(str(city.latitude) for city in cities),
+            "longitude": ",".join(str(city.longitude) for city in cities),
+            "hourly": ",".join(CAMS.variables),
+            "models": "cams_global",
+            "run": f"{run_at:%Y-%m-%dT%H:%M}",
+            "timeformat": "unixtime",
+            "timezone": "GMT",
+        },
+        safe=",:",
     )
-    os.replace(temporary, target)
+
+
+def load_forecasts(
+    con: duckdb.DuckDBPyConnection, cities: Sequence[City], newest: datetime, fetch=get
+) -> tuple[list[datetime], list[datetime]]:
+    """Save every CAMS run from FIRST_RUN to `newest` that is not saved yet, for all cities.
+
+    Returns the runs saved now, and the runs the archive does not have or has only empty. Those are asked for
+    again next time, one request each.
+    """
+    saved, missing = [], []
+    run_at = FIRST_RUN
+    while run_at <= newest:
+        if not all(forecast_file(city, run_at).exists() for city in cities):
+            if run_at == newest:  # not in the archive yet
+                start = run_at.date()
+                url = build_url(CAMS, cities, start, start + timedelta(days=FORECAST_DAYS))
+            else:
+                url = single_run_url(cities, run_at)
+            try:
+                body = fetch(url)
+            except StatusError as error:
+                if error.status != 400 or run_at == newest:
+                    raise
+                missing.append(run_at)  # "The requested model run is not available"
+            else:
+                (saved if save_run(con, cities, run_at, body) else missing).append(run_at)
+        run_at += timedelta(hours=12)
+    return saved, missing
+
+
+def save_run(con: duckdb.DuckDBPyConnection, cities: Sequence[City], run_at: datetime, body: bytes) -> bool:
+    """Write one file per city, unless a city has no value at all. A saved run is never written again."""
+    read_answer(con, CAMS, body)
+    start = f"to_timestamp({run_at.timestamp():.0f})"
+    answered = con.execute(
+        f"select count(distinct position) from answer where observed_at >= {start} and pm2_5 is not null"
+    ).fetchone()[0]
+    if answered < len(cities):  # the archive has a few runs that are only empty values
+        return False
+    for position, city in enumerate(cities):
+        target = forecast_file(city, run_at)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_suffix(".tmp")
+        # Hours before the run started come from older runs, and hours after its end are empty.
+        con.execute(
+            f"""
+            copy (
+                select {start} as run_at, observed_at, pm2_5 from answer
+                where position = {position} and observed_at >= {start} and pm2_5 is not null
+                order by observed_at
+            ) to '{temporary.as_posix()}' (format parquet, compression zstd)
+            """
+        )
+        os.replace(temporary, target)
     return True
 
 

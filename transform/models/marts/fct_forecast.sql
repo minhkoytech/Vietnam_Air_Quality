@@ -1,4 +1,5 @@
--- Every forecast made since the runs are saved, per station and day, next to what was measured later.
+-- Every forecast as it was made, per run, station and day, next to what was measured later. Runs start in
+-- April 2026, where Open-Meteo's archive starts.
 with model_daily as (
     select run_at, city, first_day, hour_start::date as day, avg(model_pm25) as model_pm25
     from {{ ref('stg_model_forecast') }}

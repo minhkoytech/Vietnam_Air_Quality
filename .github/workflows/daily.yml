@@ -2,9 +2,9 @@ name: daily
 
 on:
   schedule:
-    # CAMS makes a forecast twice a day, and each one replaces the one before it: the run of 12 UTC can be
-    # loaded from about 22:05 to 10:05, the run of 00 UTC from 10:05 to 22:05. GitHub starts scheduled runs
-    # late, once by almost 15 hours, so each half of the day gets two chances. Running again is harmless.
+    # GitHub starts scheduled runs late or not at all: the first came almost 15 hours late, and the next three
+    # never came. No forecast is lost that way, because every run fills in the CAMS runs it missed from
+    # Open-Meteo's archive. Four times a day keeps the page fresh. Running again is harmless.
     # OpenAQ publishes a day at 17:00 UTC, 72 hours after it ends in Vietnam.
     - cron: "50 22 * * *"
     - cron: "20 4 * * *"
@@ -41,8 +41,8 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install --editable .
 
-      # Saving replaces the whole branch, and old forecasts cannot be loaded again. So only "there is no such
-      # branch" (exit code 2) may start from nothing. Any other failure stops the job here.
+      # Saving replaces the whole branch, so only "there is no such branch" (exit code 2) may start from nothing.
+      # Any other failure stops the job here. Saved forecasts may one day be gone from Open-Meteo's archive.
       - name: Restore the data loaded so far
         run: |
           found=0
