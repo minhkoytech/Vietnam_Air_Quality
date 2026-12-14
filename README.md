@@ -102,9 +102,9 @@ archive is still counted at the end.
 
 ## When something fails
 
-GitHub's schedule cannot be relied on. The first scheduled run started **14 hours and 45 minutes late**,
-and the next three, on 11 and 12 December 2026, never started at all. So the daily job is built for runs
-that are late or missing, and for sources that are down.
+GitHub's schedule cannot be relied on. All nine scheduled runs from 11 to 14 December 2026 started
+**between 11 and 15.6 hours late**, and GitHub may drop a run when it is busy. So the daily job is built
+for runs that are late or missing, and for sources that are down.
 
 | What goes wrong | What happens |
 |---|---|

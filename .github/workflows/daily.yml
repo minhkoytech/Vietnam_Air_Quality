@@ -2,8 +2,8 @@ name: daily
 
 on:
   schedule:
-    # GitHub starts scheduled runs late or not at all: the first came almost 15 hours late, and the next three
-    # never came. No forecast is lost that way, because every run fills in the CAMS runs it missed from
+    # GitHub starts scheduled runs late: from 11 to 14 December 2026 every one came 11 to 15.6 hours after its
+    # time. No forecast is lost that way, because every run fills in the CAMS runs it missed from
     # Open-Meteo's archive. Four times a day keeps the page fresh. Running again is harmless.
     # OpenAQ publishes a day at 17:00 UTC, 72 hours after it ends in Vietnam.
     - cron: "50 22 * * *"
